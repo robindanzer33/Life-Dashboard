@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || 'data');
 export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
@@ -139,6 +140,24 @@ CREATE TABLE IF NOT EXISTS entries (
 );
 `);
 
+// ---------- Migrationen (für bestehende Datenbanken) ----------
+const addColumn = (table, col, type) => {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+};
+addColumn('users', 'sync_token', 'TEXT');
+addColumn('lists', 'sync_user', 'TEXT');
+addColumn('lists', 'last_sync', 'TEXT');
+addColumn('todos', 'created_by', 'TEXT');
+db.exec(`CREATE TABLE IF NOT EXISTS apple_state (
+  list_id INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  done INTEGER DEFAULT 0,
+  PRIMARY KEY (list_id, key)
+)`);
+
+export const newToken = () => crypto.randomBytes(18).toString('base64url');
+
 // Erststart: zwei Profile und zwei Start-Listen
 if (!db.prepare('SELECT COUNT(*) AS n FROM users').get().n) {
   const u = db.prepare('INSERT INTO users (id, name, emoji, color) VALUES (?, ?, ?, ?)');
@@ -147,4 +166,8 @@ if (!db.prepare('SELECT COUNT(*) AS n FROM users').get().n) {
   const l = db.prepare('INSERT INTO lists (name, emoji, color, shared, pos) VALUES (?, ?, ?, 1, ?)');
   l.run('Gemeinsam', 'home', '#3CC68A', 0);
   l.run('Haushalt', 'sparkles', '#4DA3FF', 1);
+}
+// Jede Person bekommt einen eigenen Sync-Schlüssel für ihre Kurzbefehle
+for (const u of db.prepare('SELECT id FROM users WHERE sync_token IS NULL').all()) {
+  db.prepare('UPDATE users SET sync_token = ? WHERE id = ?').run(newToken(), u.id);
 }

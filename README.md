@@ -45,31 +45,40 @@ Die Daten (SQLite-Datei und Bilder) liegen in `./data`, dieses Verzeichnis siche
 | `PORT` | Port des Servers (Standard `8787`) |
 | `DATA_DIR` | Ablage für Datenbank und Bilder (Standard `./data`) |
 | `APP_PASSWORD` | Wenn gesetzt, fragt der Browser beim Öffnen nach einem Passwort (Benutzername egal) |
-| `SYNC_TOKEN` | Token für den Apple-Erinnerungen-Sync |
 | `TZ` | Zeitzone für Kalender-Importe, z. B. `Europe/Berlin` |
 
 Von außerhalb des Heimnetzes am besten hinter einen Reverse-Proxy mit HTTPS stellen (z. B. Caddy, Nginx Proxy Manager) oder per Tailscale/WireGuard erreichbar machen. Auf dem iPhone über Safari → Teilen → „Zum Home-Bildschirm“ wie eine App nutzen.
 
 ## Apple Erinnerungen synchronisieren
 
-Apple bietet für Erinnerungen keine öffentliche Web-API. Der Sync läuft deshalb über die **Kurzbefehle-App** auf dem iPhone, die auf Erinnerungen zugreifen darf.
+Apple bietet für Erinnerungen keine Web-API, und seit iOS 13 laufen Erinnerungen auch nicht mehr über CalDAV. Ein Server (auch die Ubuntu-VM) kann sie also nicht direkt lesen. Darum dieser Aufbau:
 
-**Erinnerungen → Dashboard** (z. B. als Automation „täglich“ oder „beim Öffnen von Erinnerungen“):
+- **Der Server ist die Zentrale.** Er läuft immer und merkt sich pro Liste den Stand des letzten Abgleichs.
+- **Die iPhones melden sich per Kurzbefehl** (Automation „Erinnerungen wird geschlossen“ plus ein paar feste Uhrzeiten). Es muss nichts von Apple dauerhaft laufen.
+- **Zwei-Wege-Abgleich mit Gedächtnis:** neu, abgehakt, wieder geöffnet und gelöscht werden in beide Richtungen übernommen. Abgeglichen wird über den Titel; ein umbenannter Eintrag zählt als gelöscht + neu.
+- **Jede Person hat einen eigenen Sync-Schlüssel** (Einstellungen → Apple Erinnerungen). Listen, die ein iPhone zum ersten Mal schickt, werden als eigene Liste dieser Person angelegt.
+- **Ein iPhone pro Liste:** Eine geteilte iCloud-Liste wird nur auf einem iPhone verbunden – das andere bekommt die Änderungen über iCloud. Meldet sich ein zweites iPhone für dieselbe Liste, lehnt der Server mit einer Erklärung ab (zurücksetzbar in den Listen-Einstellungen).
+- **Alle Listen sind für beide sichtbar.** Auf der Liste des anderen kann man Aufgaben übernehmen oder etwas für ihn/sie hinzufügen.
 
-1. *Erinnerungen suchen*: Liste = „Gemeinsam“
-2. *Wiederholen mit jedem*: *Wörterbuch* mit `title` = Titel, `done` = Ist erledigt, `due` = Fälligkeitsdatum (ISO 8601)
-3. *Inhalte von URL abrufen*: `POST https://<dein-server>/api/sync/reminders`, Header `Authorization: Bearer <SYNC_TOKEN>`, JSON-Body `{ "list": "Gemeinsam", "items": <Wiederholungsergebnisse> }`
+Die iPhones müssen den Server erreichen können – von unterwegs z. B. über eine Domain mit HTTPS (Caddy, Nginx Proxy Manager) oder über Tailscale.
 
-**Dashboard → Erinnerungen**:
+### Kurzbefehl einrichten (pro Liste)
 
-1. *Inhalte von URL abrufen*: `GET https://<dein-server>/api/sync/reminders?list=Gemeinsam` (gleicher Header)
-2. *Wörterbuchwert abrufen* `todos`, *Wiederholen mit jedem*: wenn `done` falsch ist und keine Erinnerung mit diesem Titel existiert → *Erinnerung hinzufügen*
+1. In der Liste im Dashboard „Mit Apple Erinnerungen verbinden“ einschalten und den Namen der Erinnerungen-Liste eintragen.
+2. Kurzbefehle → neuer Kurzbefehl → **Erinnerungen suchen**, Filter „Liste ist …“ (kein Filter auf „Erledigt“).
+3. **Wiederholen mit jedem Objekt** → **Wörterbuch**: `title` = Titel, `done` = Ist erledigt, `due` = Fälligkeitsdatum.
+4. **Inhalte von URL abrufen**: `POST https://<server>/api/sync/apple`, Header `Authorization: Bearer <Sync-Schlüssel>`, JSON `{ "list": "<Name>", "items": <Wiederholungsergebnisse> }`.
+5. Antwort auswerten:
+   - `add` → für jeden Titel **Erinnerung hinzufügen**
+   - `complete` / `uncomplete` → Erinnerung mit diesem Titel suchen → **Erinnerung bearbeiten**: Erledigt an/aus
+   - `remove` → Erinnerung mit diesem Titel suchen → **Erinnerungen entfernen**
+6. Automation: App „Erinnerungen“ → „Wird geschlossen“ → Sofort ausführen; dazu z. B. Tageszeit 7/12/18 Uhr.
 
-Abgeglichen wird über den Titel innerhalb der Liste. Welche Erinnerungen-Liste zu welcher Dashboard-Liste gehört, stellst du in den Listen-Einstellungen ein. Hinweis: Der Sync ist in v0.1 noch Beta. Gelöschte Einträge werden nicht übertragen.
+Verbindungstest: `GET /api/sync/apple` mit dem Header liefert Name und verbundene Listen. Die Aktionsnamen in Kurzbefehle können je nach iOS-Version leicht abweichen.
 
 ## API (Auszug)
 
-`/api/events`, `/api/feeds`, `/api/calendar/import`, `/api/recipes` (+ `/import`, `/:id/to-shopping`), `/api/meals` (+ `/:id/cook`), `/api/shopping` (+ `/generate`, `/checkout`), `/api/pantry`, `/api/lists`, `/api/todos`, `/api/friends`, `/api/entries`, `/api/sync/reminders`, `/api/live` (SSE).
+`/api/events`, `/api/feeds`, `/api/calendar/import`, `/api/recipes` (+ `/import`, `/:id/to-shopping`), `/api/meals` (+ `/:id/cook`), `/api/shopping` (+ `/generate`, `/checkout`), `/api/pantry`, `/api/lists`, `/api/todos`, `/api/friends`, `/api/entries`, `/api/sync/apple`, `/api/live` (SSE).
 
 ## Technik
 

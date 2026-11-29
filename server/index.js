@@ -1,26 +1,19 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, UPLOAD_DIR } from './db.js';
+import { db, UPLOAD_DIR, newToken } from './db.js';
 import { parseIngredientLine, formatIngredient, normUnit, normName, categorize } from './parse.js';
 import { importRecipe } from './instagram.js';
 import { importIcsText, syncFeed, syncAllFeeds } from './ics.js';
+import { registerAppleSync } from './applesync.js';
 
 // Im Dev-Modus läuft Vite auf PORT, die API immer auf API_PORT (8787)
 const PORT = Number(process.argv.includes('--dev') ? process.env.API_PORT || 8787 : process.env.PORT || 8787);
 const APP_PASSWORD = process.env.APP_PASSWORD || '';
-const SYNC_TOKEN = process.env.SYNC_TOKEN || '';
 
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '5mb' }));
-
-// ---------- Apple-Erinnerungen-Sync (Kurzbefehle) – eigener Token statt Passwort ----------
-const syncAuth = (req, res, next) => {
-  if (!SYNC_TOKEN && !APP_PASSWORD) return next();
-  if (SYNC_TOKEN && req.get('authorization') === `Bearer ${SYNC_TOKEN}`) return next();
-  res.status(401).json({ error: 'Sync-Token fehlt oder ist falsch' });
-};
 
 // ---------- Optionaler Passwortschutz für alles andere ----------
 app.use((req, res, next) => {
@@ -97,7 +90,10 @@ const fromText = (o, body) => {
 };
 
 // ---------- Profile ----------
-app.get('/api/users', wrap(() => db.prepare('SELECT * FROM users ORDER BY id').all()));
+app.get('/api/users', wrap(() => db.prepare('SELECT id, name, emoji, color FROM users ORDER BY id').all()));
+// Sync-Schlüssel für die Kurzbefehle (nur innerhalb des Dashboards sichtbar)
+app.get('/api/users/:id/sync', wrap((req) => db.prepare('SELECT sync_token FROM users WHERE id = ?').get(req.params.id)));
+app.post('/api/users/:id/sync/reset', wrap((req) => { db.prepare('UPDATE users SET sync_token = ? WHERE id = ?').run(newToken(), req.params.id); return db.prepare('SELECT sync_token FROM users WHERE id = ?').get(req.params.id); }));
 app.patch('/api/users/:id', wrap((req) => update('users', req.params.id, pick(req.body, ['name', 'emoji', 'color']))));
 
 // ---------- Kalender ----------
@@ -264,58 +260,16 @@ app.post('/api/pantry/:id/restock', wrap((req) => {
 }));
 
 // ---------- To-Dos ----------
-crud('lists', 'lists', ['name', 'emoji', 'color', 'shared', 'owner', 'apple_list', 'pos'], { order: 'pos, id' });
-crud('todos', 'todos', ['list_id', 'title', 'done', 'due', 'notes', 'assignee', 'apple_id', 'pos'], {
+crud('lists', 'lists', ['name', 'emoji', 'color', 'shared', 'owner', 'apple_list', 'sync_user', 'pos'], {
+  order: 'pos, id',
+});
+app.patch('/api/lists/:id/apple-reset', wrap((req) => { db.prepare('DELETE FROM apple_state WHERE list_id = ?').run(req.params.id); return update('lists', req.params.id, { sync_user: null, last_sync: null }); }));
+crud('todos', 'todos', ['list_id', 'title', 'done', 'due', 'notes', 'assignee', 'created_by', 'pos'], {
   order: 'done, pos, id',
   prepare: (o) => ({ ...o, updated_at: new Date().toISOString() }),
 });
 
-// Apple-Erinnerungen über Kurzbefehle:
-//   GET  /api/sync/reminders?list=Name          → offene + erledigte To-Dos als JSON
-//   POST /api/sync/reminders {list, items:[…]}   → Erinnerungen ins Dashboard übernehmen
-app.get('/api/sync/reminders', syncAuth, wrap((req) => {
-  const lists = db.prepare('SELECT * FROM lists').all();
-  const pickList = req.query.list
-    ? lists.filter((l) => [l.apple_list, l.name].some((n) => n && n.toLowerCase() === String(req.query.list).toLowerCase()))
-    : lists;
-  const ids = new Set(pickList.map((l) => l.id));
-  const todos = db.prepare('SELECT * FROM todos').all().filter((t) => ids.has(t.list_id));
-  return {
-    lists: pickList.map((l) => ({ id: l.id, name: l.name, apple_list: l.apple_list || l.name })),
-    todos: todos.map((t) => ({
-      id: t.id, title: t.title, done: Boolean(t.done), due: t.due, notes: t.notes,
-      list: pickList.find((l) => l.id === t.list_id)?.apple_list || pickList.find((l) => l.id === t.list_id)?.name,
-      updated_at: t.updated_at,
-    })),
-  };
-}));
-app.post('/api/sync/reminders', syncAuth, wrap((req) => {
-  const name = String(req.body.list || 'Erinnerungen');
-  let list = db.prepare('SELECT * FROM lists WHERE lower(apple_list) = lower(?) OR lower(name) = lower(?)').get(name, name);
-  if (!list) list = insert('lists', { name, emoji: 'apple', color: '#FF5C6C', shared: 1, apple_list: name });
-  let items = req.body.items ?? [];
-  if (typeof items === 'string') items = items.split('\n').filter(Boolean).map((title) => ({ title }));
-  let created = 0;
-  let updated = 0;
-  for (const raw of items) {
-    const it = typeof raw === 'string' ? { title: raw } : raw;
-    if (!it.title) continue;
-    const ex = (it.apple_id && db.prepare('SELECT * FROM todos WHERE apple_id = ?').get(String(it.apple_id)))
-      || db.prepare('SELECT * FROM todos WHERE list_id = ? AND lower(title) = lower(?)').get(list.id, it.title);
-    const data = {
-      title: it.title,
-      done: it.done === true || it.done === 'true' || it.done === 1 || it.done === 'Ja' ? 1 : 0,
-      due: it.due ? String(it.due).slice(0, 10) : null,
-      notes: it.notes || null,
-      apple_id: it.apple_id ? String(it.apple_id) : null,
-      updated_at: new Date().toISOString(),
-    };
-    if (ex) { update('todos', ex.id, Object.fromEntries(Object.entries(data).filter(([k, v]) => v != null || k === 'done'))); updated++; }
-    else { insert('todos', { ...data, list_id: list.id }); created++; }
-  }
-  broadcast('todos', null);
-  return { list: list.name, created, updated };
-}));
+registerAppleSync(app, { wrap, broadcast });
 
 // ---------- Freunde ----------
 app.get('/api/friends', wrap(() => db.prepare(`

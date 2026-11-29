@@ -10,5 +10,3 @@ services:
     environment:
       # Optional: Passwort für die Weboberfläche (Benutzername egal)
       APP_PASSWORD: ""
-      # Optional: Token für den Apple-Erinnerungen-Sync per Kurzbefehl
-      SYNC_TOKEN: ""

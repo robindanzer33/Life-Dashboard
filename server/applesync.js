@@ -1,0 +1,147 @@
+// Zwei-Wege-Abgleich mit Apple Erinnerungen über die Kurzbefehle-App.
+//
+// Apple bietet keine Web-API für Erinnerungen. Deshalb schickt ein Kurzbefehl auf dem iPhone
+// den kompletten Inhalt einer Erinnerungen-Liste hierher. Der Server vergleicht ihn mit dem
+// Dashboard UND mit dem Stand des letzten Abgleichs (Snapshot) und erkennt so:
+//   neu in Apple → im Dashboard anlegen        neu im Dashboard → in Apple anlegen
+//   in Apple gelöscht → im Dashboard löschen    im Dashboard gelöscht → in Apple löschen
+//   abgehakt / wieder geöffnet → auf der jeweils anderen Seite nachziehen
+// Abgeglichen wird über den Titel (Kurzbefehle liefern keine stabile ID).
+// Jede Liste wird von genau einem iPhone synchronisiert (lists.sync_user), damit sich
+// zwei Geräte bei einer geteilten iCloud-Liste nicht gegenseitig Einträge löschen.
+import { db } from './db.js';
+
+const key = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+const truthy = (v) => v === true || v === 1 || ['true', '1', 'ja', 'yes', 'wahr'].includes(String(v).toLowerCase().trim());
+
+function toDate(v) {
+  if (!v) return null;
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/); // 1.12.26 oder 01.12.2026
+  if (m) return `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+}
+
+function parseItems(raw) {
+  let items = raw ?? [];
+  if (typeof items === 'string') {
+    try { items = JSON.parse(items); } catch { items = items.split('\n'); }
+  }
+  if (!Array.isArray(items)) items = [items];
+  return items
+    .map((it) => (typeof it === 'string' ? { title: it } : it || {}))
+    .map((it) => ({
+      title: String(it.title ?? it.Titel ?? it.name ?? '').trim(),
+      done: truthy(it.done ?? it.completed ?? it.erledigt ?? false),
+      due: toDate(it.due ?? it.dueDate ?? it.faellig),
+      notes: it.notes ? String(it.notes) : null,
+    }))
+    .filter((it) => it.title);
+}
+
+export function userByToken(token) {
+  if (!token) return null;
+  return db.prepare('SELECT * FROM users WHERE sync_token = ?').get(token) || null;
+}
+
+export function syncList(user, body) {
+  const appleName = String(body.list || '').trim();
+  if (!appleName) throw Object.assign(new Error('Feld "list" fehlt (Name der Liste in Erinnerungen)'), { status: 400 });
+  const now = new Date().toISOString();
+
+  let list = db.prepare('SELECT * FROM lists WHERE lower(apple_list) = lower(?)').get(appleName)
+    || db.prepare('SELECT * FROM lists WHERE apple_list IS NULL AND lower(name) = lower(?)').get(appleName);
+  if (!list) {
+    // Unbekannte Liste: als eigene Liste der Person anlegen, die synchronisiert
+    const r = db.prepare('INSERT INTO lists (name, emoji, color, shared, owner, apple_list, pos) VALUES (?, ?, ?, 0, ?, ?, 99)')
+      .run(appleName, 'apple', user.color || '#FF5C6C', String(user.id), appleName);
+    list = db.prepare('SELECT * FROM lists WHERE id = ?').get(r.lastInsertRowid);
+  }
+  if (list.sync_user && String(list.sync_user) !== String(user.id)) {
+    const other = db.prepare('SELECT name FROM users WHERE id = ?').get(list.sync_user);
+    throw Object.assign(new Error(`Die Liste „${list.name}“ wird schon über das iPhone von ${other?.name || 'jemand anderem'} synchronisiert.`), { status: 409 });
+  }
+
+  const apple = new Map();
+  for (const it of parseItems(body.items)) if (!apple.has(key(it.title))) apple.set(key(it.title), it);
+  const dash = new Map();
+  for (const t of db.prepare('SELECT * FROM todos WHERE list_id = ? ORDER BY id').all(list.id)) if (!dash.has(key(t.title))) dash.set(key(t.title), t);
+  const snap = new Map(db.prepare('SELECT key, done FROM apple_state WHERE list_id = ?').all(list.id).map((r) => [r.key, r.done]));
+
+  const out = { add: [], add_items: [], complete: [], uncomplete: [], remove: [] };
+  const stats = { created: 0, updated: 0, deleted: 0 };
+  const next = new Map();
+  const insTodo = db.prepare('INSERT INTO todos (list_id, title, done, due, notes, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const updTodo = db.prepare('UPDATE todos SET done = ?, due = COALESCE(due, ?), updated_at = ? WHERE id = ?');
+  const delTodo = db.prepare('DELETE FROM todos WHERE id = ?');
+
+  db.exec('BEGIN');
+  try {
+    for (const k of new Set([...apple.keys(), ...dash.keys()])) {
+      const a = apple.get(k);
+      const d = dash.get(k);
+      const s = snap.get(k);
+      if (a && d) {
+        const aDone = a.done ? 1 : 0;
+        let done = d.done ? 1 : 0;
+        if (aDone !== done) {
+          const appleChanged = s === undefined ? aDone === 1 : aDone !== s; // ohne Vorgeschichte gewinnt "erledigt"
+          if (appleChanged) done = aDone;
+          else (done ? out.complete : out.uncomplete).push(a.title);
+        }
+        if (done !== (d.done ? 1 : 0) || (!d.due && a.due)) { updTodo.run(done, a.due, now, d.id); stats.updated++; }
+        next.set(k, done);
+      } else if (a) {
+        if (s !== undefined) out.remove.push(a.title); // im Dashboard gelöscht
+        else { insTodo.run(list.id, a.title, a.done ? 1 : 0, a.due, a.notes, String(user.id), now); stats.created++; next.set(k, a.done ? 1 : 0); }
+      } else if (d) {
+        if (s !== undefined) { delTodo.run(d.id); stats.deleted++; } // in Apple gelöscht
+        else if (!d.done) { out.add.push(d.title); out.add_items.push({ title: d.title, due: d.due, notes: d.notes }); next.set(k, 0); }
+        // Erledigte Dashboard-Einträge, die Apple nie kannte, werden nicht nachgetragen
+      }
+    }
+    db.prepare('DELETE FROM apple_state WHERE list_id = ?').run(list.id);
+    const insSnap = db.prepare('INSERT INTO apple_state (list_id, key, done) VALUES (?, ?, ?)');
+    for (const [k, done] of next) insSnap.run(list.id, k, done);
+    db.prepare('UPDATE lists SET sync_user = ?, last_sync = ? WHERE id = ?').run(String(user.id), now, list.id);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  return { list: list.name, apple_list: appleName, ...out, stats };
+}
+
+export function registerAppleSync(app, { wrap, broadcast }) {
+  const auth = (req, res, next) => {
+    const token = (req.get('authorization') || '').replace(/^Bearer\s+/i, '') || req.query.token;
+    const user = userByToken(token);
+    if (!user) return res.status(401).json({ error: 'Sync-Schlüssel fehlt oder ist falsch' });
+    req.syncUser = user;
+    next();
+  };
+  const run = (fn) => wrap(async (req, res) => {
+    try { return await fn(req, res); } catch (err) {
+      if (err.status) { res.status(err.status).json({ error: err.message }); return undefined; }
+      throw err;
+    }
+  });
+
+  // Verbindungstest für den Kurzbefehl
+  app.get('/api/sync/apple', auth, run((req) => ({
+    ok: true,
+    user: req.syncUser.name,
+    lists: db.prepare('SELECT name, apple_list, shared FROM lists WHERE sync_user = ? OR (owner = ? AND apple_list IS NOT NULL)').all(String(req.syncUser.id), String(req.syncUser.id)),
+  })));
+
+  // Eigentlicher Abgleich: {list: "Name in Erinnerungen", items: [{title, done, due}]}
+  app.post('/api/sync/apple', auth, run((req) => {
+    const result = syncList(req.syncUser, req.body || {});
+    broadcast('todos', null);
+    broadcast('lists', null);
+    return result;
+  }));
+}
