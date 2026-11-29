@@ -1,0 +1,29 @@
+{
+  "name": "life-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Gemeinsames Life-Dashboard: Kalender, Essensplan, Rezepte, To-Dos, Einkauf & Freunde – self-hosted.",
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c green,magenta \"node --watch server/index.js --dev\" \"vite\"",
+    "build": "vite build",
+    "start": "node server/index.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.0",
+    "express": "^5.3.0",
+    "lucide-react": "^1.84.0",
+    "motion": "^14.14.0",
+    "node-ical": "^0.27.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.0",
+    "concurrently": "^10.0.7",
+    "vite": "^8.4.0"
+  }
+}

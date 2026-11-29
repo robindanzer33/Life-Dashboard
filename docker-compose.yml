@@ -1,0 +1,14 @@
+services:
+  life-dashboard:
+    build: .
+    container_name: life-dashboard
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    volumes:
+      - ./data:/data
+    environment:
+      # Optional: Passwort für die Weboberfläche (Benutzername egal)
+      APP_PASSWORD: ""
+      # Optional: Token für den Apple-Erinnerungen-Sync per Kurzbefehl
+      SYNC_TOKEN: ""
