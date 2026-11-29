@@ -4,3 +4,5 @@ Dockerfile text eol=lf
 *.yml text eol=lf
 .env.example text eol=lf
 deploy/* text eol=lf
+*.shortcut text eol=lf
+*.mjs text eol=lf

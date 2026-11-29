@@ -21,7 +21,13 @@ function toDate(v) {
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
   m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/); // 1.12.26 oder 01.12.2026
   if (m) return `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
-  const d = new Date(s);
+  // "1. Dez. 2026 um 10:00" / "1. Dezember 2026" (deutsche Textausgabe von Kurzbefehle)
+  m = s.toLowerCase().match(/^(\d{1,2})\.?\s+([a-zäö]{3})[a-zäö]*\.?\s+(\d{4})/);
+  if (m) {
+    const mon = ['jan', 'feb', 'mär', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dez'].indexOf(m[2].replace('mrz', 'mär'));
+    if (mon >= 0) return `${m[3]}-${String(mon + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  }
+  const d = new Date(s.replace(/\s+(at|um)\s+.*$/i, ''));
   return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
 }
 
@@ -37,8 +43,14 @@ function parseItems(raw) {
   }
   if (!Array.isArray(items)) items = [items];
   return items
-    .map((it) => (typeof it === 'string' ? { title: it } : it || {}))
-    .map((it) => ({
+    .map((it) => {
+      if (typeof it !== 'string') return it || {};
+      // Zeilenformat des fertigen Kurzbefehls: Titel <Tab> erledigt <Tab> fällig
+      const [title, done, due] = it.split('\t');
+      return { title, done, due };
+    })
+    .map((it, i) => ({
+      idx: i + 1, // Position in der Liste, die der Kurzbefehl geschickt hat (1-basiert wie Wiederholungsindex)
       title: String(it.title ?? it.Titel ?? it.name ?? '').trim(),
       done: truthy(it.done ?? it.completed ?? it.erledigt ?? false),
       due: toDate(it.due ?? it.dueDate ?? it.faellig),
@@ -76,7 +88,9 @@ export function syncList(user, body) {
   for (const t of db.prepare('SELECT * FROM todos WHERE list_id = ? ORDER BY id').all(list.id)) if (!dash.has(key(t.title))) dash.set(key(t.title), t);
   const snap = new Map(db.prepare('SELECT key, done FROM apple_state WHERE list_id = ?').all(list.id).map((r) => [r.key, r.done]));
 
-  const out = { add: [], add_items: [], complete: [], uncomplete: [], remove: [] };
+  // ops: Positionsnummer → "complete" | "uncomplete" | "remove". Damit muss der Kurzbefehl
+  // keine Erinnerungen per Titel suchen, sondern geht seine Liste einfach noch einmal durch.
+  const out = { add: [], add_items: [], complete: [], uncomplete: [], remove: [], ops: {} };
   const stats = { created: 0, updated: 0, deleted: 0 };
   const next = new Map();
   const insTodo = db.prepare('INSERT INTO todos (list_id, title, done, due, notes, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
@@ -95,12 +109,12 @@ export function syncList(user, body) {
         if (aDone !== done) {
           const appleChanged = s === undefined ? aDone === 1 : aDone !== s; // ohne Vorgeschichte gewinnt "erledigt"
           if (appleChanged) done = aDone;
-          else (done ? out.complete : out.uncomplete).push(a.title);
+          else { (done ? out.complete : out.uncomplete).push(a.title); out.ops[a.idx] = done ? 'complete' : 'uncomplete'; }
         }
         if (done !== (d.done ? 1 : 0) || (!d.due && a.due)) { updTodo.run(done, a.due, now, d.id); stats.updated++; }
         next.set(k, done);
       } else if (a) {
-        if (s !== undefined) out.remove.push(a.title); // im Dashboard gelöscht
+        if (s !== undefined) { out.remove.push(a.title); out.ops[a.idx] = 'remove'; } // im Dashboard gelöscht
         else { insTodo.run(list.id, a.title, a.done ? 1 : 0, a.due, a.notes, String(user.id), now); stats.created++; next.set(k, a.done ? 1 : 0); }
       } else if (d) {
         if (s !== undefined) { delTodo.run(d.id); stats.deleted++; } // in Apple gelöscht
