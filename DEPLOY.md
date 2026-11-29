@@ -13,7 +13,7 @@ Anleitung für den Betrieb auf einem Linux-Server (getestet für Ubuntu 22.04/24
 | Live-Updates | `GET /api/live` ist ein Server-Sent-Events-Stream → im Reverse-Proxy **Pufferung abschalten** |
 | Konfiguration | `.env` (Vorlage: `.env.example`), nicht im Repo |
 | Hintergrundjobs | Kalender-Abos werden im Prozess alle 30 Min neu geladen – kein Cron nötig |
-| Ausgehender Traffic | HTTPS zu abonnierten Kalendern (z. B. `dhbw.app`, iCloud, Google) und zu Instagram beim Rezept-Import |
+| Ausgehender Traffic | HTTPS zu abonnierten Kalendern (z. B. iCloud, Google, Hochschul-Stundenpläne) und zu Instagram beim Rezept-Import |
 
 ## Voraussetzungen
 
@@ -41,7 +41,7 @@ cp .env.example .env
 
 `deploy.sh` baut das Image, startet den Container und wartet, bis `/api/health` antwortet. Beim ersten Start legt der Server die Datenbank an, mit den Profilen **Robin** und **Jana**, zwei Start-Listen und je einem zufälligen Sync-Schlüssel für Apple Erinnerungen.
 
-Das Repo ist privat: Zum Klonen braucht der Server einen Zugang, z. B. einen **Deploy-Key** (GitHub → Repo → Settings → Deploy keys, nur Lesen) und `git clone git@github.com:robindanzer33/Life-Dashboard.git`.
+Das Repo ist öffentlich – zum Klonen und für Updates (`git pull`) braucht der Server keinen GitHub-Zugang.
 
 ## Von außen erreichbar machen
 
