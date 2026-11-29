@@ -1,12 +1,23 @@
+# Life-Dashboard – Produktivbetrieb
+# Vorher: cp .env.example .env   (und Werte anpassen)
 services:
   life-dashboard:
     build: .
+    image: life-dashboard:latest
     container_name: life-dashboard
     restart: unless-stopped
-    ports:
-      - "8787:8787"
-    volumes:
-      - ./data:/data
+    env_file: .env
     environment:
-      # Optional: Passwort für die Weboberfläche (Benutzername egal)
-      APP_PASSWORD: ""
+      PORT: "8787"
+      DATA_DIR: /data
+    ports:
+      # Hinter einem Reverse-Proxy auf demselben Host: BIND_ADDR=127.0.0.1
+      - "${BIND_ADDR:-127.0.0.1}:${HOST_PORT:-8787}:8787"
+    volumes:
+      # Datenbank + hochgeladene Bilder. NIEMALS löschen – vor Updates sichern (scripts/backup.sh)
+      - ${DATA_PATH:-./data}:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

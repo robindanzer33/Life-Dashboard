@@ -32,22 +32,16 @@ npm start          # alles auf http://localhost:8787
 
 ## Auf dem eigenen Server (Docker)
 
+Die vollständige Anleitung (Erstinstallation, HTTPS, Updates, Backups, Fehlersuche) steht in **[DEPLOY.md](DEPLOY.md)**. Kurzfassung:
+
 ```bash
-git clone https://github.com/robindanzer33/Life-Dashboard.git
-cd Life-Dashboard
-docker compose up -d --build
+git clone https://github.com/robindanzer33/Life-Dashboard.git /opt/life-dashboard
+cd /opt/life-dashboard
+cp .env.example .env      # APP_PASSWORD, BIND_ADDR, TZ setzen
+./scripts/deploy.sh       # Build, Start, Health-Check – auch für Updates
 ```
 
-Die Daten (SQLite-Datei und Bilder) liegen in `./data`, dieses Verzeichnis sichern.
-
-| Variable | Bedeutung |
-| --- | --- |
-| `PORT` | Port des Servers (Standard `8787`) |
-| `DATA_DIR` | Ablage für Datenbank und Bilder (Standard `./data`) |
-| `APP_PASSWORD` | Wenn gesetzt, fragt der Browser beim Öffnen nach einem Passwort (Benutzername egal) |
-| `TZ` | Zeitzone für Kalender-Importe, z. B. `Europe/Berlin` |
-
-Von außerhalb des Heimnetzes am besten hinter einen Reverse-Proxy mit HTTPS stellen (z. B. Caddy, Nginx Proxy Manager) oder per Tailscale/WireGuard erreichbar machen. Auf dem iPhone über Safari → Teilen → „Zum Home-Bildschirm“ wie eine App nutzen.
+Die Daten (SQLite-Datei und Bilder) liegen in `./data`. Sichern lassen sie sich mit `./scripts/backup.sh`, zurückspielen mit `./scripts/restore.sh`. Auf dem iPhone über Safari → Teilen → „Zum Home-Bildschirm“ wie eine App nutzen.
 
 ## Apple Erinnerungen synchronisieren
 

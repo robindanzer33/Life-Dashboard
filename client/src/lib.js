@@ -23,7 +23,7 @@ export const api = {
   del: (u) => req('DELETE', u),
 };
 
-// Live-Updates: Änderungen der Partnerin erscheinen sofort
+// Live-Updates: Änderungen auf dem anderen Gerät erscheinen sofort
 const subs = new Map();
 let es;
 function connect() {

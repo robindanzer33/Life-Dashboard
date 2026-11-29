@@ -161,8 +161,8 @@ export const newToken = () => crypto.randomBytes(18).toString('base64url');
 // Erststart: zwei Profile und zwei Start-Listen
 if (!db.prepare('SELECT COUNT(*) AS n FROM users').get().n) {
   const u = db.prepare('INSERT INTO users (id, name, emoji, color) VALUES (?, ?, ?, ?)');
-  u.run(1, 'Ich', null, '#FF8A3D');
-  u.run(2, 'Partnerin', null, '#9B7BFF');
+  u.run(1, 'Robin', null, '#FF8A3D');
+  u.run(2, 'Jana', null, '#9B7BFF');
   const l = db.prepare('INSERT INTO lists (name, emoji, color, shared, pos) VALUES (?, ?, ?, 1, ?)');
   l.run('Gemeinsam', 'home', '#3CC68A', 0);
   l.run('Haushalt', 'sparkles', '#4DA3FF', 1);

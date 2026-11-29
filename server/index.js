@@ -15,6 +15,17 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '5mb' }));
 
+// Health-Check für Docker / Monitoring (ohne Passwort, verrät keine Daten)
+const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url))).version;
+app.get('/api/health', (req, res) => {
+  try {
+    db.prepare('SELECT 1').get();
+    res.json({ ok: true, version: VERSION, uptime: Math.round(process.uptime()) });
+  } catch (err) {
+    res.status(503).json({ ok: false, error: String(err.message || err) });
+  }
+});
+
 // ---------- Optionaler Passwortschutz für alles andere ----------
 app.use((req, res, next) => {
   if (!APP_PASSWORD || req.path.startsWith('/api/sync/')) return next();
