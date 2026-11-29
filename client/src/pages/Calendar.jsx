@@ -373,7 +373,7 @@ export default function Calendar() {
                     </span>
                     <span className="cal-chips">
                       {bd.map((f) => <span key={`b${f.id}`} className="cal-chip" style={{ background: 'var(--pink)' }}><Cake size={10} strokeWidth={3} /> {f.name}</span>)}
-                      {evs.slice(0, 3).map((e) => <span key={e.id} className="cal-chip" style={{ background: ownerColor(e.owner) }}>{!e.all_day && `${timeOf(e.start)} `}{e.title}</span>)}
+                      {evs.slice(0, 3).map((e) => <span key={e.id} className="cal-chip" title={`${e.all_day ? "" : timeOf(e.start) + " "}${e.title}`} style={{ background: ownerColor(e.owner) }}>{e.title}</span>)}
                       {evs.length > 3 && <span className="muted tiny bold">+{evs.length - 3}</span>}
                     </span>
                   </button>
