@@ -28,7 +28,12 @@ function toDate(v) {
 function parseItems(raw) {
   let items = raw ?? [];
   if (typeof items === 'string') {
-    try { items = JSON.parse(items); } catch { items = items.split('\n'); }
+    // Kurzbefehle machen aus einer Liste von Wörterbüchern oft Text: mehrere JSON-Objekte,
+    // durch Zeilenumbrüche getrennt. Das wird hier wieder zu einem Array.
+    const s = items.trim();
+    try { items = JSON.parse(s); } catch {
+      try { items = JSON.parse(`[${s.replace(/\}\s*\n\s*\{/g, '},{')}]`); } catch { items = s.split('\n'); }
+    }
   }
   if (!Array.isArray(items)) items = [items];
   return items
