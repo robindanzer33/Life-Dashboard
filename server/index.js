@@ -274,7 +274,7 @@ app.post('/api/pantry/:id/restock', wrap((req) => {
 crud('lists', 'lists', ['name', 'emoji', 'color', 'shared', 'owner', 'apple_list', 'sync_user', 'pos'], {
   order: 'pos, id',
 });
-app.patch('/api/lists/:id/apple-reset', wrap((req) => { db.prepare('DELETE FROM apple_state WHERE list_id = ?').run(req.params.id); return update('lists', req.params.id, { sync_user: null, last_sync: null }); }));
+app.patch('/api/lists/:id/apple-reset', wrap((req) => { db.prepare('DELETE FROM apple_state WHERE list_id = ?').run(req.params.id); return update('lists', req.params.id, { sync_user: null, last_sync: null, last_result: null }); }));
 crud('todos', 'todos', ['list_id', 'title', 'done', 'due', 'notes', 'assignee', 'created_by', 'pos'], {
   order: 'done, pos, id',
   prepare: (o) => ({ ...o, updated_at: new Date().toISOString() }),

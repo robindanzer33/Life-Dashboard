@@ -29,6 +29,17 @@ node scripts/make-shortcut.mjs "Name der Liste"    # → shortcuts/Name der List
 
 Dann wie oben signieren. Der Listenname muss genau so heißen wie in Erinnerungen.
 
+## Automatisch ausführen
+
+Automationen kann man nicht in eine `.shortcut`-Datei packen, sie werden einmal auf dem iPhone angelegt:
+
+1. Kurzbefehle-App → **Automation** → **+** → **App** → *Erinnerungen*.
+2. **Wird geöffnet** und **Wird geschlossen** anhaken, **Sofort ausführen** wählen, Mitteilung aus.
+3. Aktion **Kurzbefehl ausführen** → `<Liste> Sync`. Für mehrere Listen mehrere solche Aktionen untereinander.
+4. Optional eine zweite Automation **Tageszeit** (z. B. 7, 12, 18 Uhr) mit denselben Aktionen.
+
+Öffnen holt Änderungen aus dem Dashboard in Erinnerungen, Schließen schickt Änderungen aus Erinnerungen ins Dashboard. Einen Auslöser „jede Minute“ oder „Erinnerung abgehakt“ bietet iOS nicht.
+
 ## Nach dem Import prüfen
 
 - Aktion **Erinnerungen suchen**: Filter *Liste ist* zeigt die richtige Liste.

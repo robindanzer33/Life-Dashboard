@@ -85,6 +85,12 @@ export function syncList(user, body) {
 
   const apple = new Map();
   for (const it of parseItems(body.items)) if (!apple.has(key(it.title))) apple.set(key(it.title), it);
+  const snapCount = db.prepare('SELECT COUNT(*) AS n FROM apple_state WHERE list_id = ?').get(list.id).n;
+  if (!apple.size && snapCount) {
+    // Eine verbundene Liste ist praktisch nie komplett leer (erledigte bleiben stehen). Meist findet der
+    // Kurzbefehl die Liste nicht. Dann lieber nichts tun, statt alles im Dashboard zu löschen.
+    throw Object.assign(new Error(`Der Kurzbefehl hat keine Erinnerungen aus „${appleName}“ geschickt. Im Kurzbefehl bei „Erinnerungen suchen“ und „Erinnerung hinzufügen“ die Liste prüfen. Ist die Liste wirklich leer: im Dashboard bei der Liste „Zurücksetzen“ tippen.`), { status: 422 });
+  }
   const dash = new Map();
   for (const t of db.prepare('SELECT * FROM todos WHERE list_id = ? ORDER BY id').all(list.id)) if (!dash.has(key(t.title))) dash.set(key(t.title), t);
   const snap = new Map(db.prepare('SELECT key, done FROM apple_state WHERE list_id = ?').all(list.id).map((r) => [r.key, r.done]));
@@ -119,20 +125,25 @@ export function syncList(user, body) {
           }
         }
         if (done !== (d.done ? 1 : 0) || (!d.due && a.due)) { updTodo.run(done, a.due, now, d.id); stats.updated++; }
-        next.set(k, done);
+        next.set(k, aDone); // Snapshot = was Apple gemeldet hat. Klappt das Abhaken in Apple nicht, wird es beim nächsten Mal wiederholt statt im Dashboard zurückgedreht.
       } else if (a) {
-        if (s !== undefined) { out.remove.push(a.title); out.ops[a.idx] = 'remove'; out.remove_at[a.idx] = a.title; } // im Dashboard gelöscht
+        if (s !== undefined) { // im Dashboard gelöscht → in Apple löschen (bleibt im Snapshot, bis Apple es nicht mehr meldet)
+          out.remove.push(a.title); out.ops[a.idx] = 'remove'; out.remove_at[a.idx] = a.title; next.set(k, a.done ? 1 : 0);
+        }
         else { insTodo.run(list.id, a.title, a.done ? 1 : 0, a.due, a.notes, String(user.id), now); stats.created++; next.set(k, a.done ? 1 : 0); }
       } else if (d) {
         if (s !== undefined) { delTodo.run(d.id); stats.deleted++; } // in Apple gelöscht
-        else if (!d.done) { out.add.push(d.title); out.add_items.push({ title: d.title, due: d.due, notes: d.notes }); next.set(k, 0); }
+        // Neu im Dashboard → in Apple anlegen. Erst in den Snapshot, wenn Apple den Eintrag zurückmeldet –
+        // scheitert das Anlegen, wird es beim nächsten Abgleich wiederholt statt im Dashboard gelöscht.
+        else if (!d.done) { out.add.push(d.title); out.add_items.push({ title: d.title, due: d.due, notes: d.notes }); }
         // Erledigte Dashboard-Einträge, die Apple nie kannte, werden nicht nachgetragen
       }
     }
     db.prepare('DELETE FROM apple_state WHERE list_id = ?').run(list.id);
     const insSnap = db.prepare('INSERT INTO apple_state (list_id, key, done) VALUES (?, ?, ?)');
     for (const [k, done] of next) insSnap.run(list.id, k, done);
-    db.prepare('UPDATE lists SET sync_user = ?, last_sync = ? WHERE id = ?').run(String(user.id), now, list.id);
+    const result = { ...stats, add: out.add.length, complete: out.complete.length, uncomplete: out.uncomplete.length, remove: out.remove.length, seen: apple.size };
+    db.prepare('UPDATE lists SET sync_user = ?, last_sync = ?, last_result = ? WHERE id = ?').run(String(user.id), now, JSON.stringify(result), list.id);
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');

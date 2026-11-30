@@ -9,6 +9,17 @@ import { useApp, Sheet, Button, Field, Check, Empty, SwipeRow, DelBtn, IconBtn, 
 import { useData, api, ymd, today, addDays, haptic, burst, relDay, load, save, COLORS } from '../lib.js';
 import Mascot from '../Mascot.jsx';
 
+// Was der letzte Abgleich gemacht hat, z. B. „2 neu im Dashboard · 1 in Apple abgehakt“
+const syncSummary = (raw) => {
+  let r; try { r = JSON.parse(raw || 'null'); } catch { r = null; }
+  if (!r) return '';
+  const parts = [
+    r.created && `${r.created} neu im Dashboard`, r.updated && `${r.updated} im Dashboard geändert`, r.deleted && `${r.deleted} im Dashboard gelöscht`,
+    r.add && `${r.add} neu in Apple`, r.complete && `${r.complete} in Apple abgehakt`, r.uncomplete && `${r.uncomplete} in Apple geöffnet`, r.remove && `${r.remove} in Apple gelöscht`,
+  ].filter(Boolean);
+  return `${r.seen} Erinnerungen gelesen${parts.length ? ` · ${parts.join(' · ')}` : ' · nichts zu tun'}`;
+};
+
 const ago = (iso) => {
   if (!iso) return '';
   const min = Math.round((Date.now() - new Date(iso)) / 60000);
@@ -217,6 +228,10 @@ function ShortcutMaker({ list }) {
         Kurzbefehl für „{name}“ mit Adresse und Sync-Schlüssel von {me?.name}. Apple nimmt nur signierte Kurzbefehle an, signieren geht nur auf dem Mac:
         Befehl kopieren, im Terminal einfügen, die Datei „{file} Sync.shortcut“ per AirDrop aufs iPhone schicken und hinzufügen.
       </p>
+      <p className="muted tiny bold">
+        Damit es automatisch läuft: Kurzbefehle → <b>Automation</b> → <b>App</b> → <i>Erinnerungen</i>, <b>„Wird geöffnet“</b> und <b>„Wird geschlossen“</b> anhaken,
+        „Sofort ausführen“, Aktion <b>Kurzbefehl ausführen</b> → „{file} Sync“. Hast du schon eine solche Automation, dort nur eine weitere „Kurzbefehl ausführen“-Aktion ergänzen.
+      </p>
       {otherSyncs && <p className="tiny bold" style={{ color: 'var(--red)' }}>Diese Liste gleicht gerade das iPhone von {userById(list.sync_user)?.name} ab. Mit deinem Schlüssel wird der Abgleich abgelehnt, bis du oben „Zurücksetzen“ tippst.</p>}
       <div className="row wrap">
         <Button small icon={Copy} onClick={copy} disabled={!cmd}>Befehl für den Mac kopieren</Button>
@@ -276,7 +291,7 @@ function ListSheet({ list, onClose, onSaved, onDeleted }) {
             <>
               <Field label="Name der Liste in Erinnerungen"><input className="input" value={f.apple_list} onChange={(e) => setF({ ...f, apple_list: e.target.value })} placeholder={f.name || 'z. B. Einkaufen'} /></Field>
               {list.sync_user
-                ? <div className="row"><p className="muted tiny bold grow">Wird über das iPhone von {userById(list.sync_user)?.name} abgeglichen, zuletzt {ago(list.last_sync)}.</p><Button variant="ghost" small icon={RefreshCw} onClick={resetSync}>Zurücksetzen</Button></div>
+                ? <div className="row"><p className="muted tiny bold grow">Wird über das iPhone von {userById(list.sync_user)?.name} abgeglichen, zuletzt {ago(list.last_sync)}.{list.last_result && <><br />{syncSummary(list.last_result)}</>}</p><Button variant="ghost" small icon={RefreshCw} onClick={resetSync}>Zurücksetzen</Button></div>
                 : <p className="muted tiny bold">Noch nicht abgeglichen. Die Liste wird von dem iPhone synchronisiert, das sich zuerst meldet.</p>}
               {list.id && list.apple_list && list.apple_list === appleName
                 ? <ShortcutMaker list={list} />

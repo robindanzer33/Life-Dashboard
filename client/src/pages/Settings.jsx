@@ -100,9 +100,11 @@ function AppleSync({ me, copy }) {
             <li><span>In der Liste im Dashboard <b>„Mit Apple Erinnerungen verbinden“</b> einschalten und den Namen der Liste in Erinnerungen eintragen.</span></li>
             <li><span>Dort auf <b>„Kurzbefehl erstellen“</b> tippen und den Befehl auf einem Mac im Terminal ausführen. Er lädt den fertigen Kurzbefehl (Listenname, Adresse und dein Schlüssel sind schon drin) und signiert ihn.</span></li>
             <li><span>Die Datei <code>… Sync.shortcut</code> per AirDrop aufs iPhone schicken und „Kurzbefehl hinzufügen“ tippen.</span></li>
-            <li><span>Automation anlegen: <b>App → Erinnerungen → Wird geschlossen</b>, „Sofort ausführen“. Zusätzlich z. B. <b>Tageszeit</b> 7, 12 und 18 Uhr.</span></li>
+            <li><span>Kurzbefehle-App → <b>Automation</b> → <b>+</b> → <b>App</b> → <i>Erinnerungen</i>, sowohl <b>„Wird geöffnet“</b> als auch <b>„Wird geschlossen“</b> anhaken, <b>„Sofort ausführen“</b> wählen, Mitteilung aus.</span></li>
+            <li><span>Als Aktion <b>Kurzbefehl ausführen</b> → <code>… Sync</code>. Für mehrere Listen einfach mehrere „Kurzbefehl ausführen“ untereinander.</span></li>
+            <li><span>Optional als Netz: eine zweite Automation <b>Tageszeit</b> (z. B. 7, 12, 18 Uhr) mit denselben Aktionen.</span></li>
           </ol>
-          <p className="muted tiny bold">Pro Liste ein Kurzbefehl (einfach duplizieren und die Liste ändern). Eine geteilte iCloud-Liste nur auf <b>einem</b> iPhone verbinden – das andere iPhone sieht die Änderungen über iCloud ohnehin. Die Aktionsnamen können je nach iOS-Version leicht abweichen.</p>
+          <p className="muted tiny bold">Pro Liste ein Kurzbefehl. Automationen lassen sich nicht in den Kurzbefehl einbauen, iOS verlangt, dass man sie einmal selbst auf dem iPhone anlegt. Öffnen gleicht Dashboard-Änderungen nach Erinnerungen ab, Schließen deine Änderungen aus Erinnerungen ins Dashboard. Eine geteilte iCloud-Liste nur auf <b>einem</b> iPhone verbinden – das andere iPhone sieht die Änderungen über iCloud ohnehin. Die Aktionsnamen können je nach iOS-Version leicht abweichen.</p>
         </div>
       )}
     </div>

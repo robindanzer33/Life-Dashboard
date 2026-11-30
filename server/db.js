@@ -148,6 +148,7 @@ const addColumn = (table, col, type) => {
 addColumn('users', 'sync_token', 'TEXT');
 addColumn('lists', 'sync_user', 'TEXT');
 addColumn('lists', 'last_sync', 'TEXT');
+addColumn('lists', 'last_result', 'TEXT');
 addColumn('todos', 'created_by', 'TEXT');
 db.exec(`CREATE TABLE IF NOT EXISTS apple_state (
   list_id INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,

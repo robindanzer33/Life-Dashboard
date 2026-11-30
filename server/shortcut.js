@@ -95,6 +95,13 @@ export function buildShortcut({ list, url, token } = {}) {
   const dict = act('detect.dictionary', { UUID: uuid(), WFInput: attach(out(response, 'Contents of URL')) });
   const getKey = (input, key) => act('getvalueforkey', { UUID: uuid(), WFInput: attach(input), WFGetDictionaryValueType: 'Value', WFDictionaryKey: typeof key === 'string' ? txt(key) : key });
 
+  // Fehler vom Server (falscher Schlüssel, Liste nicht gefunden …) anzeigen und abbrechen
+  const err = getKey(out(dict, 'Dictionary'), 'error');
+  ifHasValue(out(err, 'Dictionary Value'), () => {
+    act('showresult', { Text: tok(['Dashboard-Sync „' + LIST + '“: ', ''], out(err, 'Dictionary Value')) });
+    act('exit', {});
+  });
+
   // Neu im Dashboard → in Erinnerungen anlegen
   const toAdd = getKey(out(dict, 'Dictionary'), 'add');
   repeatEach(out(toAdd, 'Dictionary Value'), () => {
