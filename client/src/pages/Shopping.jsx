@@ -4,7 +4,7 @@ import { Plus, PackageCheck, RefreshCw, ShoppingCart, Trash2, List as ListIco, P
 import { CatIcon, CAT_ORDER } from '../icons.jsx';
 import { useApp, PageHead, Sheet, Button, Field, Seg, Check, Empty, SwipeRow, DelBtn, IconBtn, Toggle } from '../ui.jsx';
 import { useData, api, ymd, today, addDays, haptic, burst, fmtAmount, load, save } from '../lib.js';
-import { ShortcutMaker, ago, syncSummary } from '../applesync.jsx';
+import { ShortcutMaker, ListIdField, ago, syncSummary } from '../applesync.jsx';
 
 const groupBy = (items) => {
   const g = new Map();
@@ -136,11 +136,13 @@ function AppleShopping({ open, cfg, onClose, onSaved }) {
   const { toast, userById } = useApp();
   const [on, setOn] = useState(false);
   const [name, setName] = useState('');
-  useEffect(() => { if (open) { setOn(!!cfg?.apple_list); setName(cfg?.apple_list || ''); } }, [open]); // eslint-disable-line
+  const [listId, setListId] = useState('');
+  useEffect(() => { if (open) { setOn(!!cfg?.apple_list); setName(cfg?.apple_list || ''); setListId(cfg?.apple_list_id || ''); } }, [open]); // eslint-disable-line
   const target = on ? (name.trim() || 'Einkaufsliste') : null;
-  const saved = !!cfg?.apple_list && cfg.apple_list === target;
+  const idChanged = (cfg?.apple_list_id || '') !== listId.trim().toUpperCase();
+  const saved = !!cfg?.apple_list && cfg.apple_list === target && !idChanged;
   const saveIt = async () => {
-    await api.patch('/shopping/apple', { apple_list: target });
+    await api.patch('/shopping/apple', { apple_list: target, apple_list_id: target ? listId.trim() || null : null });
     haptic('success');
     toast(target ? `Mit „${target}“ verbunden` : 'Verbindung getrennt', target ? Apple : Unlink);
     onSaved();
@@ -156,7 +158,8 @@ function AppleShopping({ open, cfg, onClose, onSaved }) {
         </p>
         <Toggle on={on} onChange={setOn}><Apple size={18} /> Mit Apple Erinnerungen verbinden</Toggle>
         {on && <Field label="Name der Liste in Erinnerungen"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Einkaufsliste" /></Field>}
-        {(target || null) !== (cfg?.apple_list || null) && <Button onClick={saveIt}>Speichern</Button>}
+        {on && <ListIdField name={target} value={listId} onChange={setListId} />}
+        {((target || null) !== (cfg?.apple_list || null) || (on && idChanged)) && <Button onClick={saveIt}>Speichern</Button>}
         {saved && (
           <>
             {cfg.sync_user

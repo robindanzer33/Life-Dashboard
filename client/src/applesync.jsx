@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Download, Copy, ClipboardCheck, AlertTriangle, Wand2 } from 'lucide-react';
-import { useApp, Button } from './ui.jsx';
+import { useApp, Button, Field } from './ui.jsx';
 import { api, haptic } from './lib.js';
 
 // Gemeinsame Bausteine für den Abgleich mit Apple Erinnerungen (To-do-Listen und Einkaufsliste)
@@ -25,9 +25,24 @@ export const ago = (iso) => {
   return `vor ${Math.round(min / 1440)} Tagen`;
 };
 
+// Optionales Feld „iCloud-ID der Liste“. Damit bindet „Erinnerung hinzufügen“ die Liste sicher,
+// sonst landen neue Einträge auf manchen iPhones in der Standardliste.
+export function ListIdField({ name, value, onChange }) {
+  return (
+    <Field label="iCloud-ID der Liste (optional)">
+      <input className="input" value={value} onChange={(e) => onChange(e.target.value)} placeholder="z. B. 1A2B3C4D-5E6F-…" autoCapitalize="characters" autoCorrect="off" spellCheck={false} />
+      <p className="muted tiny bold" style={{ paddingLeft: 4 }}>
+        Sorgt dafür, dass neue Einträge sicher in „{name || '…'}“ landen und nicht in der Standardliste. Auf dem Mac im Terminal:{' '}
+        <code>osascript -e 'tell application "Reminders" to get id of list "{name || 'Name'}"'</code>. Der Mac-Befehl beim Kurzbefehl trägt sie von selbst ein.
+      </p>
+    </Field>
+  );
+}
+
 // Fertiger Kurzbefehl für genau diese Liste: Listenname, Adresse und Sync-Schlüssel sind eingetragen.
 // Apple importiert nur signierte Kurzbefehle und signieren geht nur auf einem Mac – deshalb gibt es
-// einen Terminal-Befehl, der laden + signieren in einem Schritt erledigt.
+// einen Einzeiler, der scripts/sign-shortcuts.mjs vom eigenen Server lädt und ausführt
+// (iCloud-ID holen, laden, signieren, in ~/Downloads ablegen).
 const shq = (v) => `'${String(v).replace(/'/g, "'\\''")}'`;
 export function ShortcutMaker({ list }) {
   const { me, toast, userById } = useApp();
@@ -35,9 +50,10 @@ export function ShortcutMaker({ list }) {
   const [open, setOpen] = useState(false);
   useEffect(() => { if (open && me && !token) api.get(`/users/${me.id}/sync`).then((r) => setToken(r.sync_token)).catch(() => toast('Sync-Schlüssel nicht gefunden', AlertTriangle)); }, [open, me?.id]); // eslint-disable-line
   const name = list.apple_list;
-  const url = token && `${location.origin}/api/sync/apple/shortcut?list=${encodeURIComponent(name)}&token=${encodeURIComponent(token)}`;
+  const q = new URLSearchParams({ list: name, ...(list.apple_list_id ? { list_id: list.apple_list_id } : {}) });
+  const url = token && `${location.origin}/api/sync/apple/shortcut?${q}&token=${encodeURIComponent(token)}`;
   const file = name.replace(/[\\/:*?"<>|]/g, '-');
-  const cmd = url && `cd ~/Downloads && curl -fsSL ${shq(url)} -o ${shq(`${file}.shortcut`)} && shortcuts sign --mode anyone --input ${shq(`${file}.shortcut`)} --output ${shq(`${file} Sync.shortcut`)} && rm ${shq(`${file}.shortcut`)} && open -R ${shq(`${file} Sync.shortcut`)}`;
+  const cmd = token && `curl -fsSL ${shq(`${location.origin}/api/sync/apple/sign-shortcuts.mjs`)} | node --input-type=module - --url ${shq(location.origin)} --token ${shq(token)} --list ${shq(name)}`;
   const copy = async () => {
     try { await navigator.clipboard.writeText(cmd); haptic('success'); toast('Befehl kopiert', ClipboardCheck); } catch { toast('Kopieren nicht möglich', AlertTriangle); }
   };
@@ -46,9 +62,10 @@ export function ShortcutMaker({ list }) {
   return (
     <div className="stack" style={{ gap: 8 }}>
       <p className="muted tiny bold">
-        Kurzbefehl für „{name}“ mit Adresse und Sync-Schlüssel von {me?.name}. Apple nimmt nur signierte Kurzbefehle an, signieren geht nur auf dem Mac:
-        Befehl kopieren, im Terminal einfügen, die Datei „{file} Sync.shortcut“ per AirDrop aufs iPhone schicken und hinzufügen.
+        Kurzbefehl für „{name}“ mit Adresse und Sync-Schlüssel von {me?.name}. <b>Signieren geht nur auf dem Mac. Danach die Datei per AirDrop ans iPhone.</b>{' '}
+        Befehl kopieren und im Terminal einfügen (braucht Node.js). Er legt „{file} Sync.shortcut“ in Downloads ab.
       </p>
+      {cmd && <code className="cmd-box" onClick={copy}>{cmd.replace(shq(token), "'••••••'")}</code>}
       <p className="muted tiny bold">
         Damit es automatisch läuft: Kurzbefehle → <b>Automation</b> → <b>App</b> → <i>Erinnerungen</i>, <b>„Wird geöffnet“</b> und <b>„Wird geschlossen“</b> anhaken,
         „Sofort ausführen“, Aktion <b>Kurzbefehl ausführen</b> → „{file} Sync“. Hast du schon eine solche Automation, dort nur eine weitere „Kurzbefehl ausführen“-Aktion ergänzen.

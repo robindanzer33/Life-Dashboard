@@ -1,12 +1,15 @@
 // Erzeugt einen (unsignierten) Kurzbefehl, der eine Erinnerungen-Liste mit dem Dashboard abgleicht.
 // Wird vom Server (Button in den Listen-Einstellungen) und von scripts/make-shortcut.mjs benutzt.
 //
-// buildShortcut({ list, url, token })
-//   list  – Name der Liste in Erinnerungen
-//   url   – Sync-Adresse (…/api/sync/apple). Fehlt sie, wird sie beim Import abgefragt.
-//   token – Sync-Schlüssel. Fehlt er, wird er beim Import abgefragt.
+// buildShortcut({ list, url, token, listId })
+//   list   – Name der Liste in Erinnerungen
+//   url    – Sync-Adresse (…/api/sync/apple). Fehlt sie, wird sie beim Import abgefragt.
+//   token  – Sync-Schlüssel. Fehlt er, wird er beim Import abgefragt.
+//   listId – optional: iCloud-ID der Liste (Mac: osascript -e 'tell application "Reminders" to get id
+//            of list "…"'). Ohne sie übernimmt iOS die Liste bei „Erinnerung hinzufügen“ oft nicht
+//            und legt neue Einträge in der Standardliste an.
 // Ergebnis: XML-Plist als String. Apple importiert nur signierte Kurzbefehle, signiert wird auf
-// einem Mac mit `shortcuts sign` (siehe shortcuts/README.md).
+// einem Mac mit `shortcuts sign` (scripts/sign-shortcuts.mjs, siehe shortcuts/README.md).
 import { randomUUID } from 'node:crypto';
 
 const OBJ = '￼'; // Platzhalter für eine Variable im Text
@@ -15,7 +18,7 @@ const uuid = () => randomUUID().toUpperCase();
 // ---- Bausteine für Variablen -------------------------------------------------------------
 const out = (id, name) => ({ Type: 'ActionOutput', OutputUUID: id, OutputName: name });
 const repeatItem = (prop) => ({ Type: 'Variable', VariableName: 'Repeat Item', ...(prop ? { Aggrandizements: [{ Type: 'WFPropertyVariableAggrandizement', PropertyName: prop }] } : {}) });
-const repeatIndex = () => ({ Type: 'Variable', VariableName: 'Repeat Index' });
+const named = (name) => ({ Type: 'Variable', VariableName: name });
 const attach = (v) => ({ Value: v, WFSerializationType: 'WFTextTokenAttachment' });
 // Text mit eingebetteten Variablen: tok(['Bearer ', ''], var)
 function tok(parts, ...vars) {
@@ -34,11 +37,20 @@ const fields = (items) => ({
 });
 
 // Bedingungen der „Wenn“-Aktion
+const CONTAINS = 99; // „enthält“ (Text)
 const HAS_ANY_VALUE = 100; // „hat einen beliebigen Wert“
 
-export function buildShortcut({ list, url, token } = {}) {
+// iCloud-ID einer Erinnerungen-Liste, auch aus „x-apple-reminderkit://REMCDList/<ID>“. Ungültig → null.
+export function normalizeListId(v) {
+  const id = String(v || '').trim().replace(/^<|>$/g, '').split('/').pop();
+  return /^[A-Za-z0-9-]{8,64}$/.test(id) ? id.toUpperCase() : null;
+}
+
+export function buildShortcut({ list, url, token, listId } = {}) {
   const LIST = String(list || '').trim();
   if (!LIST) throw new Error('Name der Erinnerungen-Liste fehlt');
+  const LIST_ID = listId ? normalizeListId(listId) : null;
+  if (listId && !LIST_ID) throw new Error('iCloud-ID der Liste ist ungültig');
 
   const actions = [];
   const act = (id, params) => { actions.push({ WFWorkflowActionIdentifier: `is.workflow.actions.${id}`, WFWorkflowActionParameters: params }); return params.UUID; };
@@ -48,14 +60,16 @@ export function buildShortcut({ list, url, token } = {}) {
     body();
     return act('repeat.each', { GroupingIdentifier: g, WFControlFlowMode: 2, UUID: uuid() });
   }
-  // Wenn <variable> hat einen beliebigen Wert … Ende
-  function ifHasValue(variable, body) {
+  // Wenn <variable> <Bedingung> … Ende
+  function ifThen(variable, condition, body) {
     const g = uuid();
-    act('conditional', { GroupingIdentifier: g, WFControlFlowMode: 0, WFCondition: HAS_ANY_VALUE, WFInput: { Type: 'Variable', Variable: attach(variable) } });
+    act('conditional', { GroupingIdentifier: g, WFControlFlowMode: 0, WFCondition: condition.WFCondition, WFInput: { Type: 'Variable', Variable: attach(variable) }, ...condition.extra });
     body();
     act('conditional', { GroupingIdentifier: g, WFControlFlowMode: 1 });
     act('conditional', { GroupingIdentifier: g, WFControlFlowMode: 2, UUID: uuid() });
   }
+  const ifHasValue = (variable, body) => ifThen(variable, { WFCondition: HAS_ANY_VALUE }, body);
+  const ifContains = (variable, needle, body) => ifThen(variable, { WFCondition: CONTAINS, extra: { WFConditionalActionString: needle } }, body);
 
   // 0/1: Adresse und Schlüssel (fest eingetragen oder beim Import abgefragt)
   const urlText = act('gettext', { UUID: uuid(), WFTextActionText: txt(url || 'https://DEINE-DOMAIN/api/sync/apple') });
@@ -109,21 +123,35 @@ export function buildShortcut({ list, url, token } = {}) {
       UUID: uuid(),
       WFCalendarItemTitle: tok(['', ''], repeatItem()),
       WFCalendarItemCalendar: LIST,
-      WFCalendarDescriptor: { Title: LIST, IsAllCalendar: false },
+      WFCalendarDescriptor: { ...(LIST_ID ? { Identifier: `<x-apple-reminderkit://REMCDList/${LIST_ID}>` } : {}), Title: LIST, IsAllCalendar: false },
     });
   });
 
   // Abhaken / wieder öffnen / löschen. Der Server schickt drei Wörterbücher
-  // (Position in der Liste von oben → Titel). Pro Erinnerung wird nachgeschaut, ob ihre
-  // Position darin vorkommt – „hat einen beliebigen Wert“ statt Textvergleich.
-  const doneAt = getKey(out(dict, 'Dictionary'), 'done_at');
-  const openAt = getKey(out(dict, 'Dictionary'), 'open_at');
-  const removeAt = getKey(out(dict, 'Dictionary'), 'remove_at');
+  // (Position in der Liste von oben → Titel). Pro Wörterbuch werden einmal alle Schlüssel zu
+  // „|3|7|“ verbunden; pro Erinnerung wird dann nur noch geprüft, ob der Text „|<Position>|“
+  // enthält. Eine Wörterbuch-Abfrage pro Erinnerung bricht auf dem iPhone ab, wenn das
+  // Wörterbuch leer ist, und „Wiederholungsindex“ kam dort als Titel statt als Zahl an.
+  // Die Position zählt deshalb eine eigene Variable „pos“ mit.
+  const positions = (field) => {
+    const sub = getKey(out(dict, 'Dictionary'), field);
+    const keys = act('getvalueforkey', { UUID: uuid(), WFInput: attach(out(sub, 'Dictionary Value')), WFGetDictionaryValueType: 'All Keys' });
+    const joined = act('text.combine', { UUID: uuid(), text: attach(out(keys, 'Dictionary Value')), WFTextSeparator: 'Custom', WFTextCustomSeparator: '|' });
+    return out(act('gettext', { UUID: uuid(), WFTextActionText: tok(['|', '|'], out(joined, 'Combined Text')) }), 'Text');
+  };
+  const doneAt = positions('done_at');
+  const openAt = positions('open_at');
+  const removeAt = positions('remove_at');
+  const zero = act('number', { UUID: uuid(), WFNumberActionNumber: 0 });
+  act('setvariable', { WFVariableName: 'pos', WFInput: attach(out(zero, 'Number')) });
+  const setDone = (done) => () => act('setters.reminders', { UUID: uuid(), Mode: 'Set', WFContentItemPropertyName: 'Is Completed', WFInput: attach(repeatItem()), WFReminderContentItemIsCompleted: done });
   repeatEach(out(reminders, 'Reminders'), () => {
-    const at = (source) => out(getKey(out(source, 'Dictionary Value'), tok(['', ''], repeatIndex())), 'Dictionary Value');
-    ifHasValue(at(doneAt), () => act('setters.reminders', { UUID: uuid(), Mode: 'Set', WFContentItemPropertyName: 'Is Completed', WFInput: attach(repeatItem()), WFReminderContentItemIsCompleted: true }));
-    ifHasValue(at(openAt), () => act('setters.reminders', { UUID: uuid(), Mode: 'Set', WFContentItemPropertyName: 'Is Completed', WFInput: attach(repeatItem()), WFReminderContentItemIsCompleted: false }));
-    ifHasValue(at(removeAt), () => act('removereminders', { UUID: uuid(), WFInput: attach(repeatItem()) }));
+    const inc = act('math', { UUID: uuid(), WFInput: attach(named('pos')), WFMathOperation: '+', WFMathOperand: 1 });
+    act('setvariable', { WFVariableName: 'pos', WFInput: attach(out(inc, 'Calculation Result')) });
+    const needle = tok(['|', '|'], named('pos'));
+    ifContains(doneAt, needle, setDone(true));
+    ifContains(openAt, needle, setDone(false));
+    ifContains(removeAt, needle, () => act('removereminders', { UUID: uuid(), WFInput: attach(repeatItem()) }));
   });
 
   const questions = [];

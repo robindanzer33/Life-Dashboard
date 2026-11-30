@@ -456,3 +456,7 @@ textarea.input { min-height: 110px; resize: vertical; line-height: 1.5; }
   .run-body, .run-legs-a, .run-legs-b, .run-tail { animation: none; }
   .check.on { animation: none; }
 }
+
+/* Terminal-Einzeiler beim Kurzbefehl (Schlüssel ist in der Anzeige ausgeblendet) */
+.cmd-box { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; line-height: 1.45; background: var(--surface-2); padding: 8px 10px; border-radius: 10px; overflow-wrap: anywhere; cursor: copy; user-select: all; }
+.muted code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; background: var(--surface-2); padding: 1px 4px; border-radius: 5px; overflow-wrap: anywhere; }

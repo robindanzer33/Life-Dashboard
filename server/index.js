@@ -8,6 +8,7 @@ import { importRecipe } from './instagram.js';
 import { importIcsText, syncFeed, syncAllFeeds } from './ics.js';
 import { registerAppleSync, registerShoppingApple } from './applesync.js';
 import { registerDates } from './dates.js';
+import { normalizeListId } from './shortcut.js';
 
 // Im Dev-Modus läuft Vite auf PORT, die API immer auf API_PORT (8787)
 const PORT = Number(process.argv.includes('--dev') ? process.env.API_PORT || 8787 : process.env.PORT || 8787);
@@ -274,8 +275,9 @@ app.post('/api/pantry/:id/restock', wrap((req) => {
 }));
 
 // ---------- To-Dos ----------
-crud('lists', 'lists', ['name', 'emoji', 'color', 'shared', 'owner', 'apple_list', 'sync_user', 'pos'], {
+crud('lists', 'lists', ['name', 'emoji', 'color', 'shared', 'owner', 'apple_list', 'apple_list_id', 'sync_user', 'pos'], {
   order: 'pos, id',
+  prepare: (o) => ('apple_list_id' in o ? { ...o, apple_list_id: normalizeListId(o.apple_list_id) } : o),
 });
 app.patch('/api/lists/:id/apple-reset', wrap((req) => { db.prepare('DELETE FROM apple_state WHERE list_id = ?').run(req.params.id); return update('lists', req.params.id, { sync_user: null, last_sync: null, last_result: null }); }));
 crud('todos', 'todos', ['list_id', 'title', 'done', 'due', 'notes', 'assignee', 'created_by', 'pos'], {

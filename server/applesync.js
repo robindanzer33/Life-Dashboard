@@ -10,7 +10,10 @@
 // Jede Liste wird von genau einem iPhone synchronisiert (lists.sync_user), damit sich
 // zwei Geräte bei einer geteilten iCloud-Liste nicht gegenseitig Einträge löschen.
 import { db } from './db.js';
-import { buildShortcut } from './shortcut.js';
+import { fileURLToPath } from 'node:url';
+import { buildShortcut, normalizeListId } from './shortcut.js';
+
+const SIGN_SCRIPT = fileURLToPath(new URL('../scripts/sign-shortcuts.mjs', import.meta.url));
 import { parseIngredientLine, normUnit, categorize } from './parse.js';
 
 const key = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -241,6 +244,7 @@ export function registerShoppingApple(app, { wrap, broadcast }) {
       db.prepare('UPDATE apple_shopping SET apple_list = ?, sync_user = NULL, last_sync = NULL, last_result = NULL WHERE id = 1').run(name);
       db.prepare('DELETE FROM apple_shop_state').run();
     }
+    if (req.body && 'apple_list_id' in req.body) db.prepare('UPDATE apple_shopping SET apple_list_id = ? WHERE id = 1').run(normalizeListId(req.body.apple_list_id));
     broadcast('shopping', null);
     return shopConfig();
   }));
@@ -268,22 +272,46 @@ export function registerAppleSync(app, { wrap, broadcast }) {
     }
   });
 
-  // Verbindungstest für den Kurzbefehl
-  app.get('/api/sync/apple', auth, run((req) => ({
-    ok: true,
-    user: req.syncUser.name,
-    lists: db.prepare('SELECT name, apple_list, shared FROM lists WHERE sync_user = ? OR (owner = ? AND apple_list IS NOT NULL)').all(String(req.syncUser.id), String(req.syncUser.id)),
-  })));
+  // Verbindungstest für den Kurzbefehl. apple_lists: alle Erinnerungen-Listen, für die dieser
+  // Schlüssel einen Kurzbefehl braucht (eigene und gemeinsame To-do-Listen, Einkaufsliste), außer
+  // denen, die schon über das iPhone des anderen abgeglichen werden. Nutzt scripts/sign-shortcuts.mjs.
+  app.get('/api/sync/apple', auth, run((req) => {
+    const me = String(req.syncUser.id);
+    const free = (syncUser) => !syncUser || String(syncUser) === me;
+    const todo = db.prepare('SELECT name, apple_list, apple_list_id, shared, owner, sync_user FROM lists WHERE apple_list IS NOT NULL ORDER BY pos, id').all()
+      .filter((l) => free(l.sync_user) && (l.shared || String(l.owner) === me || String(l.sync_user) === me))
+      .map((l) => ({ kind: 'todo', name: l.name, apple_list: l.apple_list, apple_list_id: l.apple_list_id || null }));
+    const shop = shopConfig();
+    const shopping = shop?.apple_list && free(shop.sync_user) ? [{ kind: 'shopping', name: 'Einkaufsliste', apple_list: shop.apple_list, apple_list_id: shop.apple_list_id || null }] : [];
+    return {
+      ok: true,
+      user: req.syncUser.name,
+      lists: db.prepare('SELECT name, apple_list, shared FROM lists WHERE sync_user = ? OR (owner = ? AND apple_list IS NOT NULL)').all(me, me),
+      apple_lists: [...todo, ...shopping],
+    };
+  }));
+
+  // Das Signier-Skript für den Mac (enthält nichts Geheimes, deshalb ohne Schlüssel abrufbar):
+  //   curl -fsSL https://DEINE-DOMAIN/api/sync/apple/sign-shortcuts.mjs | node --input-type=module - --url … --token …
+  app.get('/api/sync/apple/sign-shortcuts.mjs', (req, res) => {
+    res.set('Content-Type', 'text/javascript; charset=utf-8');
+    res.set('Cache-Control', 'no-store');
+    res.sendFile(SIGN_SCRIPT);
+  });
 
   // Fertiger Kurzbefehl für eine Liste, Adresse und Schlüssel schon eingetragen (unsigniert).
-  // GET /api/sync/apple/shortcut?list=<Name in Erinnerungen>&token=<Sync-Schlüssel>
+  // GET /api/sync/apple/shortcut?list=<Name in Erinnerungen>[&list_id=<iCloud-ID>]
+  // Schlüssel als „Authorization: Bearer …“ (oder &token= für den Download-Link im Browser).
   app.get('/api/sync/apple/shortcut', auth, run((req, res) => {
     const list = String(req.query.list || '').trim();
     if (!list) throw Object.assign(new Error('Parameter "list" fehlt'), { status: 400 });
+    const rawId = String(req.query.list_id || '').trim();
+    const listId = rawId ? normalizeListId(rawId) : null;
+    if (rawId && !listId) throw Object.assign(new Error('Parameter "list_id" ist keine gültige iCloud-ID'), { status: 400 });
     const proto = (req.get('x-forwarded-proto') || req.protocol).split(',')[0].trim();
     const host = req.get('x-forwarded-host') || req.get('host');
     const token = (req.get('authorization') || '').replace(/^Bearer\s+/i, '') || req.query.token;
-    const { xml } = buildShortcut({ list, url: `${proto}://${host}/api/sync/apple`, token });
+    const { xml } = buildShortcut({ list, url: `${proto}://${host}/api/sync/apple`, token, listId });
     const file = `${list.replace(/[\\/:*?"<>|]/g, '-')}.shortcut`;
     res.set('Content-Type', 'application/octet-stream');
     res.set('Content-Disposition', `attachment; filename="shortcut.shortcut"; filename*=UTF-8''${encodeURIComponent(file)}`);

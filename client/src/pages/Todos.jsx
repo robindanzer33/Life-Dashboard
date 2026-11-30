@@ -7,7 +7,7 @@ import { ListIcon } from '../icons.jsx';
 import { useApp, Sheet, Button, Field, Check, Empty, SwipeRow, DelBtn, IconBtn, Toggle, Avatar, IconPicker, ColorPicker, PageHead } from '../ui.jsx';
 import { useData, api, ymd, today, addDays, haptic, burst, relDay, load, save, COLORS } from '../lib.js';
 import Mascot from '../Mascot.jsx';
-import { ShortcutMaker, ago, syncSummary } from '../applesync.jsx';
+import { ShortcutMaker, ListIdField, ago, syncSummary } from '../applesync.jsx';
 
 
 export default function Todos() {
@@ -190,7 +190,7 @@ function ListSheet({ list, onClose, onSaved, onDeleted }) {
   const [f, setF] = useState(() => list && {
     name: list.name || '', emoji: list.emoji || 'list', color: list.color || COLORS[2],
     owner: list.id ? (list.shared ? 'both' : String(list.owner)) : 'both',
-    apple: !!list.apple_list, apple_list: list.apple_list || '',
+    apple: !!list.apple_list, apple_list: list.apple_list || '', apple_list_id: list.apple_list_id || '',
   });
   const [confirm, setConfirm] = useState(false);
   if (!f) return <Sheet open={false} onClose={onClose} title="" />;
@@ -201,6 +201,7 @@ function ListSheet({ list, onClose, onSaved, onDeleted }) {
       name: f.name.trim(), emoji: f.emoji, color: f.color,
       shared: f.owner === 'both' ? 1 : 0, owner: f.owner === 'both' ? null : f.owner,
       apple_list: appleName,
+      apple_list_id: appleName ? f.apple_list_id.trim() || null : null,
     };
     const l = list.id ? await api.patch(`/lists/${list.id}`, body) : await api.post('/lists', body);
     if (list.id && (list.apple_list || null) !== appleName) await api.patch(`/lists/${list.id}/apple-reset`, {});
@@ -234,10 +235,11 @@ function ListSheet({ list, onClose, onSaved, onDeleted }) {
           {f.apple && (
             <>
               <Field label="Name der Liste in Erinnerungen"><input className="input" value={f.apple_list} onChange={(e) => setF({ ...f, apple_list: e.target.value })} placeholder={f.name || 'z. B. Einkaufen'} /></Field>
+              <ListIdField name={appleName} value={f.apple_list_id} onChange={(v) => setF({ ...f, apple_list_id: v })} />
               {list.sync_user
                 ? <div className="row"><p className="muted tiny bold grow">Wird über das iPhone von {userById(list.sync_user)?.name} abgeglichen, zuletzt {ago(list.last_sync)}.{list.last_result && <><br />{syncSummary(list.last_result)}</>}</p><Button variant="ghost" small icon={RefreshCw} onClick={resetSync}>Zurücksetzen</Button></div>
                 : <p className="muted tiny bold">Noch nicht abgeglichen. Die Liste wird von dem iPhone synchronisiert, das sich zuerst meldet.</p>}
-              {list.id && list.apple_list && list.apple_list === appleName
+              {list.id && list.apple_list && list.apple_list === appleName && (list.apple_list_id || '') === f.apple_list_id.trim().toUpperCase()
                 ? <ShortcutMaker list={list} />
                 : <p className="muted tiny bold">Speichern, dann kannst du hier den fertigen Kurzbefehl für diese Liste erstellen.</p>}
               <button className="badge" style={{ border: 0, cursor: 'pointer', justifySelf: 'start' }} onClick={() => { onClose(); openSettings(); }}><Info size={12} /> Sync-Schlüssel und Anleitung</button>

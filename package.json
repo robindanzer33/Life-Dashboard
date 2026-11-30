@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "concurrently -k -n api,web -c green,magenta \"node --watch server/index.js --dev\" \"vite\"",
     "build": "vite build",
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "test": "node --test \"test/**/*.test.js\"",
+    "shortcuts": "node scripts/sign-shortcuts.mjs"
   },
   "engines": {
     "node": ">=22.5"
