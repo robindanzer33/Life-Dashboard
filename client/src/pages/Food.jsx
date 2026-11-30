@@ -4,7 +4,7 @@ import { CalendarDays, BookOpen, PartyPopper, AlertTriangle, Utensils, ChefHat, 
 import { useApp, PageHead, Sheet, Button, IconBtn, Field, Seg, Stepper, Empty, Fab, stagger } from '../ui.jsx';
 import { useData, api, ymd, today, addDays, startOfWeek, fmt, isoWeek, haptic, burst, fmtAmount, load, save } from '../lib.js';
 import { FoodArt } from '../icons.jsx';
-import Mascot from '../Mascot.jsx';
+import { Loader } from '../Mascot.jsx';
 
 const SLOTS = [['breakfast', 'Frühstück'], ['lunch', 'Mittag'], ['dinner', 'Abend']];
 const ingLine = (i) => [i.amount != null ? fmtAmount(i.amount, null) : '', i.unit, i.name].filter(Boolean).join(' ');
@@ -90,7 +90,7 @@ function MealPlan({ recipes, onOpenRecipe }) {
                   <span className="muted bold tiny">{fmt(d, { day: 'numeric', month: 'numeric' })}</span>
                   {k === t && <span className="badge accent">Heute</span>}
                 </div>
-                {SLOTS.map(([slot, label]) => {
+                {SLOTS.filter(([slot]) => dayMeals.some((m) => m.slot === slot)).map(([slot, label]) => {
                   const sm = dayMeals.filter((m) => m.slot === slot);
                   return (
                     <div key={slot} className="slot">
@@ -104,10 +104,17 @@ function MealPlan({ recipes, onOpenRecipe }) {
                           </motion.button>
                         ))}
                       </AnimatePresence>
-                      {!sm.length && <button className="add-slot" onClick={() => { haptic(); setPick({ date: k, slot }); }} aria-label={`${label} am ${fmt(d, { weekday: 'long' })} planen`}><Plus size={15} /></button>}
                     </div>
                   );
                 })}
+                {/* Leere Mahlzeiten nur als kleine Knöpfe, statt drei leerer Felder pro Tag */}
+                {dayMeals.length < 3 && (
+                  <div className="slot-adds">
+                    {SLOTS.filter(([slot]) => !dayMeals.some((m) => m.slot === slot)).map(([slot, label]) => (
+                      <button key={slot} className="add-slot" onClick={() => { haptic(); setPick({ date: k, slot }); }} aria-label={`${label} am ${fmt(d, { weekday: 'long' })} planen`}><Plus size={13} /> {label}</button>
+                    ))}
+                  </div>
+                )}
               </motion.div>
             );
           })}
@@ -435,7 +442,7 @@ function ImportSheet({ open, onClose, onResult }) {
       <AnimatePresence mode="wait">
         {state === 'loading' ? (
           <motion.div key="l" className="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <Mascot size={90} mood="party" />
+            <Loader size={130} />
             <h3>Schaue mir das Reel an…</h3>
           </motion.div>
         ) : state === 'caption' ? (

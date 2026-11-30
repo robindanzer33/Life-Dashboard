@@ -150,6 +150,7 @@ addColumn('lists', 'sync_user', 'TEXT');
 addColumn('lists', 'last_sync', 'TEXT');
 addColumn('lists', 'last_result', 'TEXT');
 addColumn('shopping', 'apple_title', 'TEXT');
+addColumn('entries', 'image', 'TEXT');
 // Einkaufsliste ↔ Apple Erinnerungen: eine Zeile Einstellungen + Snapshot des letzten Abgleichs
 db.exec(`CREATE TABLE IF NOT EXISTS apple_shopping (id INTEGER PRIMARY KEY CHECK (id = 1), apple_list TEXT, sync_user TEXT, last_sync TEXT, last_result TEXT);
 INSERT OR IGNORE INTO apple_shopping (id) VALUES (1);

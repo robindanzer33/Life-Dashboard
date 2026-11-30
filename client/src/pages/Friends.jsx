@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Pencil, Trash2, Search, Camera, Gift, BellRing, Cake, HeartHandshake, Sparkles, UserPlus, Hand, Check as CheckIcon } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, Camera, Gift, BellRing, Cake, HeartHandshake, UserPlus, Hand, Check as CheckIcon, ImagePlus, X, Loader2 } from 'lucide-react';
 import { useApp, Sheet, Button, Field, Seg, Check, Empty, Fab, SwipeRow, DelBtn, ColorPicker, Avatar, PageHead, stagger } from '../ui.jsx';
-import { useData, api, haptic, daysUntilBirthday, fmt, relDay, parseYmd, today, COLORS } from '../lib.js';
+import { useData, api, haptic, daysUntilBirthday, fmt, relDay, parseYmd, today, COLORS, uploadImage } from '../lib.js';
 
 const TYPES = {
   memory: { label: <><Camera size={15} /> Erinnerungen</>, one: 'Erinnerung', ph: 'z. B. Wanderung am Königssee', empty: [Camera, 'Noch keine Erinnerungen', 'Haltet schöne Momente fest.'] },
@@ -86,21 +86,41 @@ function FriendSheet({ friend, onClose, onEdit, reloadFriends }) {
   const [entries, setEntries, reload] = useData(friend ? `/entries?friend_id=${friend.id}` : null, ['entries']);
   const [title, setTitle] = useState('');
   const [date, setDate] = useState('');
+  const [photo, setPhoto] = useState(null); // { file, preview }
+  const [busy, setBusy] = useState(false);
+  const [big, setBig] = useState(null);
+  const { toast } = useApp();
   if (!friend) return <Sheet open={false} onClose={onClose} title="" />;
   const shown = (entries || []).filter((e) => e.type === type);
   const add = async (e) => {
     e.preventDefault();
     if (!title.trim()) return;
-    haptic('success');
-    const en = await api.post('/entries', { friend_id: friend.id, type, title: title.trim(), date: date || null });
-    setEntries((es) => [en, ...(es || [])]);
-    setTitle(''); setDate('');
+    setBusy(true);
+    try {
+      const image = type === 'memory' && photo ? await uploadImage(photo.file) : null;
+      const en = await api.post('/entries', { friend_id: friend.id, type, title: title.trim(), date: date || null, image });
+      haptic('success');
+      setEntries((es) => [en, ...(es || [])]);
+      setTitle(''); setDate(''); setPhoto(null);
+    } catch (err) { toast(err.message, Camera); }
+    setBusy(false);
     reloadFriends();
   };
   const toggle = async (en, v) => {
     setEntries((es) => es.map((x) => (x.id === en.id ? { ...x, done: v ? 1 : 0 } : x)));
     await api.patch(`/entries/${en.id}`, { done: v });
     reloadFriends();
+  };
+  const addPhoto = async (en, file) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const image = await uploadImage(file);
+      setEntries((es) => es.map((x) => (x.id === en.id ? { ...x, image } : x)));
+      await api.patch(`/entries/${en.id}`, { image });
+      haptic('success');
+    } catch (err) { toast(err.message, Camera); }
+    setBusy(false);
   };
   const remove = async (en) => {
     setEntries((es) => es.filter((x) => x.id !== en.id));
@@ -126,8 +146,15 @@ function FriendSheet({ friend, onClose, onEdit, reloadFriends }) {
         <form className="stack" onSubmit={add} style={{ gap: 8 }}>
           <div className="quick-add">
             <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={TYPES[type].ph} />
-            <button className="btn" type="submit" aria-label={`${TYPES[type].one} hinzufügen`} disabled={!title.trim()}><Plus size={22} strokeWidth={3} /></button>
+            {type === 'memory' && (
+              <label className="btn ghost photo-pick" aria-label="Foto auswählen">
+                {photo ? <img src={photo.preview} alt="" /> : <ImagePlus size={22} />}
+                <input type="file" accept="image/*" hidden onChange={(e) => { const file = e.target.files?.[0]; if (file) setPhoto({ file, preview: URL.createObjectURL(file) }); e.target.value = ''; }} />
+              </label>
+            )}
+            <button className="btn" type="submit" aria-label={`${TYPES[type].one} hinzufügen`} disabled={!title.trim() || busy}>{busy ? <Loader2 size={22} className="spin" /> : <Plus size={22} strokeWidth={3} />}</button>
           </div>
+          {photo && <button type="button" className="badge" style={{ border: 0, cursor: 'pointer', justifySelf: 'start' }} onClick={() => setPhoto(null)}><X size={12} /> Foto entfernen</button>}
           {type !== 'gift' && <input type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Datum (optional)" />}
         </form>
 
@@ -137,7 +164,9 @@ function FriendSheet({ friend, onClose, onEdit, reloadFriends }) {
               {shown.map((en) => (
                 <SwipeRow key={en.id} onDelete={() => remove(en)}>
                   <div className={`item ${en.done ? 'done' : ''}`}>
-                    {type !== 'memory' ? <Check checked={!!en.done} onChange={(v) => toggle(en, v)} label={type === 'gift' ? 'Verschenkt' : 'Erledigt'} /> : <span className="tiny-ico" style={{ width: 30, height: 30, borderRadius: 10 }}><Sparkles size={15} /></span>}
+                    {type !== 'memory' ? <Check checked={!!en.done} onChange={(v) => toggle(en, v)} label={type === 'gift' ? 'Verschenkt' : 'Erledigt'} />
+                      : en.image ? <button type="button" className="memory-thumb" onClick={() => setBig(en)} aria-label="Foto groß anzeigen"><img src={en.image} alt="" loading="lazy" /></button>
+                        : <label className="memory-thumb empty" aria-label="Foto hinzufügen"><Camera size={18} /><input type="file" accept="image/*" hidden onChange={(e) => { addPhoto(en, e.target.files?.[0]); e.target.value = ''; }} /></label>}
                     <div className="grow">
                       <div className="title">{en.title}</div>
                       {(en.date || (type === 'gift' && en.done)) && (
@@ -156,6 +185,14 @@ function FriendSheet({ friend, onClose, onEdit, reloadFriends }) {
           </motion.div>
         </AnimatePresence>
       </div>
+      <AnimatePresence>
+        {big && (
+          <motion.div className="lightbox" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setBig(null)}>
+            <motion.img src={big.image} alt={big.title} initial={{ scale: 0.9 }} animate={{ scale: 1 }} />
+            <p>{big.title}{big.date ? ` · ${fmt(big.date, { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </Sheet>
   );
 }

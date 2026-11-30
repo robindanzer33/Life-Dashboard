@@ -23,6 +23,22 @@ export const api = {
   del: (u) => req('DELETE', u),
 };
 
+// Foto hochladen: vorher auf max. 1600 px verkleinern (iPhone-Fotos sind sonst mehrere MB groß)
+export async function uploadImage(file, max = 1600) {
+  let blob = file;
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.85));
+  } catch { /* Format kann der Browser nicht zeichnen: Original schicken */ }
+  const r = await fetch('/api/uploads', { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg', 'X-Client': CLIENT_ID }, body: blob });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Upload fehlgeschlagen');
+  return (await r.json()).url;
+}
+
 // Live-Updates: Änderungen auf dem anderen Gerät erscheinen sofort
 const subs = new Map();
 let es;

@@ -1,12 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="32" fill="#3CC68A"/>
-  <path d="M64 44c-6-14-20-18-30-14 2 12 14 20 30 18z" fill="#B8F5D6"/>
-  <path d="M64 44c6-16 22-20 32-15-3 13-16 21-32 19z" fill="#E4FFF1"/>
-  <path d="M64 46v14" stroke="#1F7A52" stroke-width="5" stroke-linecap="round"/>
-  <rect x="30" y="58" width="68" height="48" rx="20" fill="#FFF7EE"/>
-  <circle cx="51" cy="80" r="5" fill="#2B2340"/>
-  <circle cx="77" cy="80" r="5" fill="#2B2340"/>
-  <path d="M57 91q7 6 14 0" stroke="#2B2340" stroke-width="4" fill="none" stroke-linecap="round"/>
-  <circle cx="42" cy="90" r="5" fill="#FF9DB8" opacity=".7"/>
-  <circle cx="86" cy="90" r="5" fill="#FF9DB8" opacity=".7"/>
+  <rect width="128" height="128" rx="32" fill="#FFB98A"/>
+  <!-- Frettchen -->
+  <g transform="translate(-9 8) scale(1)">
+    <ellipse cx="31" cy="31" rx="6.5" ry="6" fill="#D8B48A"/>
+    <ellipse cx="69" cy="31" rx="6.5" ry="6" fill="#D8B48A"/>
+    <ellipse cx="31" cy="31.5" rx="3.4" ry="3.2" fill="#F2B8B0"/>
+    <ellipse cx="69" cy="31.5" rx="3.4" ry="3.2" fill="#F2B8B0"/>
+    <path d="M50 24C70 24 78 38 76 52C74 66 62 74 50 74C38 74 26 66 24 52C22 38 30 24 50 24Z" fill="#D8B48A"/>
+    <path d="M26 48C30 40 40 40 46 46C48 48 52 48 54 46C60 40 70 40 74 48C71 56 62 57 56 53C53 51 47 51 44 53C38 57 29 56 26 48Z" fill="#9C6F47" opacity=".85"/>
+    <path d="M50 32C47 38 47 44 50 47C53 44 53 38 50 32Z" fill="#F6E7D0"/>
+    <ellipse cx="50" cy="63" rx="14" ry="10" fill="#F6E7D0"/>
+    <ellipse cx="38" cy="48" rx="3.6" ry="4.4" fill="#2B2340"/>
+    <ellipse cx="62" cy="48" rx="3.6" ry="4.4" fill="#2B2340"/>
+    <circle cx="39.3" cy="46.6" r="1.2" fill="#fff"/>
+    <circle cx="63.3" cy="46.6" r="1.2" fill="#fff"/>
+    <path d="M46.5 57.5h7l-3.5 4z" fill="#E58C98" stroke="#E58C98" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M44 64q3 3 6 0q3 3 6 0" stroke="#2B2340" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <circle cx="33" cy="62" r="4" fill="#FF6F91" opacity=".35"/>
+    <circle cx="67" cy="62" r="4" fill="#FF6F91" opacity=".35"/>
+  </g>
+  <!-- Otter -->
+  <g transform="translate(37 24) scale(1)">
+    <circle cx="24" cy="40" r="5.5" fill="#4A2E1E"/>
+    <circle cx="76" cy="40" r="5.5" fill="#4A2E1E"/>
+    <ellipse cx="50" cy="50" rx="29" ry="25" fill="#6B4630"/>
+    <ellipse cx="43" cy="62" rx="10" ry="8" fill="#C9A27E"/>
+    <ellipse cx="57" cy="62" rx="10" ry="8" fill="#C9A27E"/>
+    <ellipse cx="50" cy="68" rx="8" ry="5" fill="#C9A27E"/>
+    <ellipse cx="37" cy="47" rx="3.6" ry="4.4" fill="#2B2340"/>
+    <ellipse cx="63" cy="47" rx="3.6" ry="4.4" fill="#2B2340"/>
+    <circle cx="38.3" cy="45.6" r="1.2" fill="#fff"/>
+    <circle cx="64.3" cy="45.6" r="1.2" fill="#fff"/>
+    <ellipse cx="50" cy="56" rx="5.4" ry="3.8" fill="#2B2340"/>
+    <path d="M44 63q3 3 6 0q3 3 6 0" stroke="#2B2340" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <circle cx="31" cy="58" r="3.6" fill="#FF6F91" opacity=".3"/>
+    <circle cx="69" cy="58" r="3.6" fill="#FF6F91" opacity=".3"/>
+  </g>
 </svg>

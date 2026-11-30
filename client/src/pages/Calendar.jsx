@@ -382,8 +382,8 @@ export default function Calendar() {
             </motion.div>
           </AnimatePresence>
           <div className="cal-legend">
-            {users.map((u) => <span key={u.id}><i style={{ background: u.color }} />{u.name}</span>)}
-            <span><i style={{ background: 'var(--green)' }} />Gemeinsam</span>
+            {users.map((u) => <span key={u.id}><i style={{ background: ownerColor(u.id) }} />{u.name}</span>)}
+            <span><i style={{ background: ownerColor('both') }} />Gemeinsam</span>
             <span><i style={{ background: 'var(--pink)' }} />Geburtstag</span>
           </div>
         </div>

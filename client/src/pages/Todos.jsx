@@ -129,11 +129,11 @@ export default function Todos() {
 
       {list && (
         <>
-          <div className="row wrap" style={{ marginBottom: 12, gap: 8 }}>
-            {list.apple_list
-              ? <span className="badge"><Apple size={12} /> „{list.apple_list}“ · {list.last_sync ? `${ago(list.last_sync)} über ${userById(list.sync_user)?.name || '?'}s iPhone` : 'wartet auf ersten Abgleich'}</span>
-              : <button className="badge" style={{ border: 0, cursor: 'pointer' }} onClick={() => setEditList(list)}><Apple size={12} /> Mit Apple Erinnerungen verbinden</button>}
-          </div>
+          {list.apple_list && (
+            <div className="row wrap" style={{ marginBottom: 12, gap: 8 }}>
+              <span className="badge"><Apple size={12} /> {list.last_sync ? `Abgeglichen ${ago(list.last_sync)}` : 'Wartet auf ersten Abgleich'}</span>
+            </div>
+          )}
 
           {isOthers && (
             <motion.div className="card tint row" style={{ marginBottom: 12 }} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>

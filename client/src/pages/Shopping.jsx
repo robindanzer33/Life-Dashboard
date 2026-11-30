@@ -100,7 +100,7 @@ function List() {
     <>
       <QuickAdd placeholder="z. B. 2 l Milch, Bananen…" onAdd={async (text) => { await api.post('/shopping', { text }); reload(); }} />
       <div className="row" style={{ justifyContent: 'flex-end', margin: '6px 0 4px' }}>
-        <Button variant="ghost" small icon={Apple} onClick={() => setAppleOpen(true)}>{apple?.apple_list ? `„${apple.apple_list}“` : 'Erinnerungen'}</Button>
+        <IconBtn icon={Apple} label={apple?.apple_list ? `Apple Erinnerungen: ${apple.apple_list}` : 'Mit Apple Erinnerungen verbinden'} plain onClick={() => setAppleOpen(true)} />
         <Button variant="ghost" small icon={RefreshCw} onClick={regenerate} disabled={busy}>Aus Essensplan</Button>
       </div>
       <AppleShopping open={appleOpen} cfg={apple} onClose={() => setAppleOpen(false)} onSaved={reloadApple} />

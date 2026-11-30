@@ -5,7 +5,8 @@ import {
 } from 'lucide-react';
 import { useApp, Sheet, Button, Field, Toggle, Empty, Fab, Avatar, PageHead, stagger } from '../ui.jsx';
 import { useData, api, haptic, burst, ymd, today, addDays, startOfWeek, fmt, relDay } from '../lib.js';
-import { pickIdeas } from '../dateIdeas.js';
+import { pickIdeas, DATE_CATEGORIES } from '../dateIdeas.js';
+import Mascot, { Loader } from '../Mascot.jsx';
 
 // Nächster sinnvoller Date-Tag: Freitag dieser Woche, sonst heute
 const defaultDay = () => {
@@ -34,26 +35,19 @@ export default function Relationship() {
 
   return (
     <div className="c-red">
-      <PageHead sub="Beziehung" title="Ihr zwei" />
+      <PageHead sub="Beziehung" title="Ihr zwei" actions={<Mascot who="both" size={44} mood={thisWeek.length ? 'happy' : 'calm'} />} />
 
-      {/* Wochen-Reminder */}
-      <motion.div className="card tint row" style={{ marginBottom: 14, alignItems: 'center' }} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-        <motion.span className="tiny-ico" style={{ width: 48, height: 48, borderRadius: 16 }} animate={{ scale: [1, 1.15, 1] }} transition={{ duration: 0.9, repeat: Infinity, repeatDelay: 1.6 }}><Heart size={24} fill="currentColor" /></motion.span>
-        <div className="grow">
-          {thisWeek.length ? (
-            <>
-              <h3>Das Date für diese Woche steht</h3>
-              <p className="muted tiny bold">{userById(thisWeek[0].planner)?.name} hat für {relDay(thisWeek[0].date)} etwas vor.</p>
-            </>
-          ) : (
-            <>
-              <h3>{myTurn ? 'Du bist diese Woche dran!' : `Diese Woche plant ${turn?.name || '…'}`}</h3>
-              <p className="muted tiny bold">Einmal pro Woche ein Date, abwechselnd vorbereitet. {myTurn ? 'Keine Idee? Dreh unten am Roulette.' : 'Sei gespannt.'}</p>
-            </>
-          )}
-        </div>
-        {!thisWeek.length && myTurn && <Button small icon={Plus} onClick={() => setEdit({})}>Planen</Button>}
-      </motion.div>
+      {/* Wochen-Reminder: nur solange für diese Woche noch nichts geplant ist */}
+      {dates && !thisWeek.length && (
+        <motion.div className="card tint row" style={{ marginBottom: 14, alignItems: 'center' }} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+          <motion.span className="tiny-ico" style={{ width: 44, height: 44, borderRadius: 14 }} animate={{ scale: [1, 1.12, 1] }} transition={{ duration: 0.9, repeat: Infinity, repeatDelay: 1.6 }}><Heart size={22} fill="currentColor" /></motion.span>
+          <div className="grow">
+            <h3>{myTurn ? 'Du bist diese Woche dran!' : `Diese Woche plant ${turn?.name || '…'}`}</h3>
+            <p className="muted tiny bold">{myTurn ? 'Einmal pro Woche ein Date, abwechselnd vorbereitet.' : 'Sei gespannt.'}</p>
+          </div>
+          {myTurn && <Button small icon={Plus} onClick={() => setEdit({})}>Planen</Button>}
+        </motion.div>
+      )}
 
       {thisWeek.length > 0 && (
         <section style={{ marginBottom: 18 }}>
@@ -69,7 +63,7 @@ export default function Relationship() {
         </section>
       )}
 
-      <Roulette onPick={(idea) => setEdit({ title: idea.t, details: idea.d, prep: idea.prep, time_from: idea.from || '' })} />
+      <RouletteCard onPick={(idea) => setEdit({ title: idea.t, details: idea.d, prep: idea.prep, time_from: idea.from || '' })} />
 
       {past.length > 0 && (
         <section style={{ marginTop: 18 }}>
@@ -86,6 +80,8 @@ export default function Relationship() {
           </AnimatePresence>
         </section>
       )}
+
+      {!dates && <Loader size={110} />}
 
       {dates && !dates.length && (
         <div style={{ marginTop: 18 }}>
@@ -155,7 +151,7 @@ function DateSheet({ date, onClose, onSaved, today: t }) {
 
   return (
     <Sheet open onClose={onClose} title={isNew ? 'Date planen' : hidden ? `Überraschung von ${planner?.name}` : 'Date'}>
-      <div className="stack">
+      <div className="stack c-red">
         {hidden ? (
           <div className="card flat row" style={{ gap: 12 }}>
             <span className="tiny-ico"><Lock size={18} /></span>
@@ -210,15 +206,16 @@ const LABEL_MAX = R - 16 - 44; // Platz zwischen Rand und Drehen-Knopf
 const pt = (deg, r) => { const a = ((deg - 90) * Math.PI) / 180; return [R + r * Math.cos(a), R + r * Math.sin(a)]; };
 
 function Roulette({ onPick }) {
+  const [cat, setCat] = useState(null);
   const [ideas, setIdeas] = useState(() => pickIdeas(N));
   const [rot, setRot] = useState(0);
   const [spinning, setSpinning] = useState(false); // false oder Index des Ziel-Segments
   const [result, setResult] = useState(null);
-  const seg = 360 / N;
+  const seg = 360 / ideas.length;
 
   const spin = () => {
     if (spinning !== false) return;
-    const i = Math.floor(Math.random() * N);
+    const i = Math.floor(Math.random() * ideas.length);
     // Segment i liegt bei i*seg … (i+1)*seg (im Uhrzeigersinn ab oben). Zeiger ist oben.
     const jitter = (Math.random() - 0.5) * seg * 0.6;
     const target = (360 - (i * seg + seg / 2) + jitter + 360) % 360;
@@ -228,13 +225,15 @@ function Roulette({ onPick }) {
     setSpinning(i);
     haptic();
   };
-  const reshuffle = () => { if (spinning !== false) return; setIdeas(pickIdeas(N)); setResult(null); haptic(); };
+  const reshuffle = (c = cat) => { if (spinning !== false) return; setIdeas(pickIdeas(N, c)); setResult(null); haptic(); };
+  const choose = (c) => { if (spinning !== false) return; setCat(c); reshuffle(c); };
 
   return (
-    <section className="card" style={{ display: 'grid', gap: 14 }}>
-      <div className="row">
-        <span className="tiny-ico"><Dices size={18} /></span>
-        <div className="grow"><h3>Date-Roulette</h3><p className="muted tiny bold">Keine Idee für diese Woche? Dreh am Rad.</p></div>
+    <div style={{ display: 'grid', gap: 14 }}>
+      <div className="chips">
+        {[{ id: null, label: 'Alles' }, ...DATE_CATEGORIES].map((c) => (
+          <button key={c.id || 'all'} type="button" className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => choose(c.id)} disabled={spinning !== false}>{c.label}</button>
+        ))}
       </div>
 
       <div style={{ position: 'relative', width: 'min(100%, 320px)', aspectRatio: '1', margin: '0 auto' }}>
@@ -270,7 +269,7 @@ function Roulette({ onPick }) {
         </button>
       </div>
 
-      {!result && <div className="row" style={{ justifyContent: 'center' }}><Button variant="ghost" small icon={Shuffle} onClick={reshuffle} disabled={spinning !== false}>Andere Ideen aufs Rad</Button></div>}
+      {!result && <div className="row" style={{ justifyContent: 'center' }}><Button variant="ghost" small icon={Shuffle} onClick={() => reshuffle()} disabled={spinning !== false}>Andere Ideen aufs Rad</Button></div>}
 
       <AnimatePresence mode="wait">
         {result && (
@@ -284,11 +283,28 @@ function Roulette({ onPick }) {
             <div className="row wrap">
               <Button small icon={CalendarHeart} onClick={() => onPick(result)}>Als Date planen</Button>
               <Button variant="ghost" small icon={Dices} onClick={spin}>Nochmal</Button>
-              <Button variant="ghost" small icon={Shuffle} onClick={reshuffle}>Neue Ideen</Button>
+              <Button variant="ghost" small icon={Shuffle} onClick={() => reshuffle()}>Neue Ideen</Button>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
-    </section>
+    </div>
+  );
+}
+
+// Auf der Seite nur eine kleine Karte, das Rad öffnet sich im Sheet
+function RouletteCard({ onPick }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <motion.button whileTap={{ scale: 0.98 }} className="card tap row" style={{ width: '100%', textAlign: 'left', gap: 12 }} onClick={() => { haptic(); setOpen(true); }}>
+        <motion.span className="tiny-ico" style={{ width: 44, height: 44, borderRadius: 14 }} whileHover={{ rotate: 90 }}><Dices size={22} /></motion.span>
+        <div className="grow"><h3>Date-Roulette</h3><p className="muted tiny bold">Keine Idee? Dreh am Rad.</p></div>
+        <span className="btn soft small">Drehen</span>
+      </motion.button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Date-Roulette">
+        {open && <div className="c-red"><Roulette onPick={(idea) => { setOpen(false); onPick(idea); }} /></div>}
+      </Sheet>
+    </>
   );
 }

@@ -16,6 +16,8 @@
   --blue: #4DA3FF;   --blue-d: #2B80DB;   --blue-s: #E1EFFF;
   --purple: #9B7BFF; --purple-d: #7756E8; --purple-s: #EEE8FF;
   --pink: #FF7EB6;   --pink-d: #E0558F;   --pink-s: #FFE6F1;
+  /* Kalender: gemeinsam, Robin (1), Jana (2) */
+  --cal-both: #F4A3A3; --cal-1: #F5D46E; --cal-2: #C3ACF2;
 
   --accent: var(--green); --accent-d: var(--green-d); --accent-s: var(--green-s); --on-accent: #fff;
   --r: 22px;
@@ -193,8 +195,9 @@ h3 { font-size: 16px; font-weight: 800; }
 .chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: 0 2px 0 var(--accent-d); }
 .chip .count { background: rgba(0,0,0,.08); border-radius: 99px; padding: 0 7px; font-size: 12px; }
 .chip-sep { width: 2px; height: 22px; border-radius: 2px; background: var(--line-2); flex: 0 0 auto; }
-.take { width: 38px; height: 38px; flex: 0 0 auto; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--ink-3); display: grid; place-items: center; transition: background .15s, color .15s, border-color .15s; }
+.take { width: 34px; height: 34px; flex: 0 0 auto; border-radius: 11px; border: 2px solid transparent; background: none; color: var(--ink-3); opacity: .7; display: grid; place-items: center; transition: background .15s, color .15s, border-color .15s; }
 .take:hover { color: var(--accent-d); border-color: var(--accent); }
+.take:hover, .take.on { opacity: 1; }
 .take.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .guide { display: grid; gap: 10px; counter-reset: g; padding: 0; margin: 0; list-style: none; }
 .guide li { counter-increment: g; display: grid; grid-template-columns: 28px 1fr; gap: 10px; font-weight: 650; font-size: 14.5px; }
@@ -326,19 +329,19 @@ textarea.input { min-height: 110px; resize: vertical; line-height: 1.5; }
 .cal-day.sel { border-color: var(--accent); }
 .cal-day .num { width: 28px; height: 28px; border-radius: 10px; display: grid; place-items: center; font-size: 14px; }
 .cal-dots { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; }
-.cal-dots i { width: 6px; height: 6px; border-radius: 50%; }
+.cal-dots i { width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(43, 35, 64, .12); }
 .cal-chips { display: none; }
 @media (min-width: 900px) {
   .cal-day { aspect-ratio: auto; min-height: 104px; align-items: stretch; padding: 6px; }
   .cal-day .num { width: 26px; height: 26px; font-size: 13px; }
   .cal-dots { display: none; }
   .cal-chips { display: grid; gap: 3px; }
-  .cal-chip { font-size: 11.5px; font-weight: 800; padding: 2px 6px; border-radius: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; color: #fff; }
+  .cal-chip { font-size: 11.5px; font-weight: 800; padding: 2px 6px; border-radius: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; color: #3A2E45; }
   .cal-layout { display: grid; grid-template-columns: 1fr 320px; gap: 18px; align-items: start; }
 }
 .cal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 10px 6px 2px; font-size: 12px; font-weight: 800; color: var(--ink-2); }
 .cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.cal-legend i { width: 9px; height: 9px; border-radius: 50%; }
+.cal-legend i { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(43, 35, 64, .12); }
 .cal-chip svg { vertical-align: -1px; }
 .day-sec { background: var(--surface); border: 2px solid var(--line); border-radius: var(--r); box-shadow: 0 4px 0 var(--line); padding: 12px; }
 .day-sec-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
@@ -372,6 +375,8 @@ textarea.input { min-height: 110px; resize: vertical; line-height: 1.5; }
 .add-slot { border: 2px dashed var(--line-2); background: none; border-radius: 12px; min-height: 36px; color: var(--ink-3); font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 4px; transition: border-color .15s, color .15s, transform .1s; }
 .add-slot:hover { border-color: var(--accent); color: var(--accent-d); }
 .add-slot:active { transform: scale(.96); }
+.slot-adds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.slot-adds .add-slot { flex: 1 1 auto; min-height: 32px; padding: 0 10px; font-size: 12.5px; }
 .recipes { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 @media (min-width: 900px) { .recipes { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); } }
 .recipe { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
@@ -408,12 +413,37 @@ textarea.input { min-height: 110px; resize: vertical; line-height: 1.5; }
 .swatch { width: 36px; height: 36px; border-radius: 12px; border: 3px solid transparent; box-shadow: 0 2px 0 rgba(0,0,0,.12); }
 .swatch.on { border-color: var(--ink); transform: scale(1.08); }
 
+/* ---------- Fotos bei Erinnerungen ---------- */
+.photo-pick { width: 52px; padding: 0; flex: 0 0 auto; overflow: hidden; cursor: pointer; }
+.photo-pick img { width: 100%; height: 100%; object-fit: cover; }
+.memory-thumb { width: 52px; height: 52px; flex: 0 0 auto; border-radius: 14px; overflow: hidden; border: 0; padding: 0; background: var(--accent-s); color: var(--accent-d); display: grid; place-items: center; cursor: pointer; }
+.memory-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.memory-thumb.empty { border: 2px dashed var(--line-2); background: none; color: var(--ink-3); }
+.lightbox { position: fixed; inset: 0; z-index: 300; background: rgba(15, 10, 25, .86); display: grid; place-items: center; align-content: center; gap: 12px; padding: 20px; cursor: zoom-out; }
+.lightbox img { max-width: min(100%, 900px); max-height: 78vh; border-radius: 18px; object-fit: contain; }
+.lightbox p { color: #fff; font-weight: 800; text-align: center; }
+.spin { animation: loader-spin 1s linear infinite; }
+
 /* ---------- Mascot ---------- */
 .mascot { flex: 0 0 auto; }
 .mascot .blink { animation: blink 4.2s infinite; transform-origin: center; transform-box: fill-box; }
 .mascot .sway { animation: sway 3.4s ease-in-out infinite; transform-origin: 50% 100%; transform-box: fill-box; }
 @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
 @keyframes sway { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+
+/* Ladeanimation: Frettchen und Otter rennen im Kreis (von oben) */
+.loader { display: grid; justify-items: center; gap: 10px; padding: 18px; }
+.loader-spin { transform-box: view-box; transform-origin: 60px 60px; animation: loader-spin 2.4s linear infinite; }
+.run-body { animation: run-wiggle .32s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+.run-late { animation-delay: -.16s; }
+.run-legs-a { animation: run-legs .2s ease-in-out infinite alternate; }
+.run-legs-b { animation: run-legs .2s ease-in-out infinite alternate-reverse; }
+.run-tail { animation: run-tail .32s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 100% 50%; }
+@keyframes loader-spin { to { transform: rotate(360deg); } }
+@keyframes run-legs { from { transform: translateX(-2.5px); } to { transform: translateX(2.5px); } }
+@keyframes run-wiggle { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes run-tail { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
+.app-loading { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 160; }
 
 /* ---------- Willkommen ---------- */
 .welcome { position: fixed; inset: 0; z-index: 150; background: var(--bg); display: grid; place-items: center; padding: 24px; text-align: center; }
@@ -422,5 +452,7 @@ textarea.input { min-height: 110px; resize: vertical; line-height: 1.5; }
 
 @media (prefers-reduced-motion: reduce) {
   .mascot .blink, .mascot .sway { animation: none; }
+  .loader-spin { animation-duration: 6s; }
+  .run-body, .run-legs-a, .run-legs-b, .run-tail { animation: none; }
   .check.on { animation: none; }
 }

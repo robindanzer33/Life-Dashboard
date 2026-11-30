@@ -1,6 +1,7 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { db, UPLOAD_DIR, newToken } from './db.js';
 import { parseIngredientLine, formatIngredient, normUnit, normName, categorize } from './parse.js';
 import { importRecipe } from './instagram.js';
@@ -286,17 +287,40 @@ registerAppleSync(app, { wrap, broadcast });
 registerDates(app, { wrap, broadcast });
 
 // ---------- Freunde ----------
+// Fotos (z. B. für Erinnerungen): Rohdaten als Body, das Gerät verkleinert vorher auf ~1600 px
+const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+app.post('/api/uploads', express.raw({ type: Object.keys(IMAGE_TYPES), limit: '15mb' }), wrap((req) => {
+  const ext = IMAGE_TYPES[req.get('content-type')];
+  if (!ext || !Buffer.isBuffer(req.body) || !req.body.length) throw new Error('Bitte ein Bild (JPEG, PNG, WebP oder GIF) schicken');
+  const file = `photo-${crypto.randomBytes(9).toString('hex')}.${ext}`;
+  fs.writeFileSync(path.join(UPLOAD_DIR, file), req.body);
+  return { url: `/uploads/${file}` };
+}));
+const removeUpload = (url) => {
+  const m = /^\/uploads\/(photo-[a-f0-9]+\.[a-z]+)$/.exec(url || '');
+  if (m) fs.rmSync(path.join(UPLOAD_DIR, m[1]), { force: true });
+};
 app.get('/api/friends', wrap(() => db.prepare(`
   SELECT f.*,
     (SELECT COUNT(*) FROM entries e WHERE e.friend_id = f.id AND e.type = 'gift' AND e.done = 0) AS gifts,
     (SELECT COUNT(*) FROM entries e WHERE e.friend_id = f.id AND e.type = 'reminder' AND e.done = 0) AS reminders,
     (SELECT COUNT(*) FROM entries e WHERE e.friend_id = f.id AND e.type = 'memory') AS memories
   FROM friends f ORDER BY f.name COLLATE NOCASE`).all()));
+app.delete('/api/friends/:id', (req, res, next) => {
+  for (const e of db.prepare('SELECT image FROM entries WHERE friend_id = ? AND image IS NOT NULL').all(req.params.id)) removeUpload(e.image);
+  next();
+});
 crud('friends', 'friends', ['name', 'emoji', 'color', 'birthday', 'notes'], { list: false });
 app.get('/api/entries', wrap((req) => req.query.friend_id
   ? db.prepare('SELECT * FROM entries WHERE friend_id = ? ORDER BY done, COALESCE(date, created_at) DESC').all(req.query.friend_id)
   : db.prepare("SELECT e.*, f.name AS friend_name, f.emoji AS friend_emoji FROM entries e JOIN friends f ON f.id = e.friend_id WHERE e.type = 'reminder' AND e.done = 0 ORDER BY e.date").all()));
-crud('entries', 'entries', ['friend_id', 'type', 'title', 'notes', 'date', 'done'], { list: false });
+// Beim Löschen einer Erinnerung oder beim Austauschen des Fotos die alte Datei mit entfernen
+app.delete('/api/entries/:id', (req, res, next) => { removeUpload(one('entries', req.params.id)?.image); next(); });
+app.patch('/api/entries/:id', (req, res, next) => {
+  if ('image' in (req.body || {})) { const old = one('entries', req.params.id)?.image; if (old && old !== req.body.image) removeUpload(old); }
+  next();
+});
+crud('entries', 'entries', ['friend_id', 'type', 'title', 'notes', 'date', 'done', 'image'], { list: false });
 
 // ---------- Statische Dateien ----------
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '30d' }));

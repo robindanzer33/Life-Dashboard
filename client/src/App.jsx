@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { CalendarDays, ChefHat, ShoppingBasket, ListChecks, Heart, Users } from 'lucide-react';
 import { AppCtx, Avatar, useToasts } from './ui.jsx';
 import { useData, load, save, haptic } from './lib.js';
-import Mascot from './Mascot.jsx';
+import Mascot, { Loader } from './Mascot.jsx';
 import Calendar from './pages/Calendar.jsx';
 import Food from './pages/Food.jsx';
 import Shopping from './pages/Shopping.jsx';
@@ -55,7 +55,8 @@ export default function App() {
   const me = users?.find((u) => u.id === meId) || null;
   const other = users?.find((u) => u.id !== meId) || null;
   const userById = (id) => users?.find((u) => String(u.id) === String(id));
-  const ownerColor = (o) => (o === 'both' || !o ? 'var(--green)' : userById(o)?.color || 'var(--green)');
+  // Kalenderfarben in Pastell: gemeinsam = Rot, Robin (1) = Gelb, Jana (2) = Lila
+  const ownerColor = (o) => (o === 'both' || !o ? 'var(--cal-both)' : `var(--cal-${o}, ${userById(o)?.color || 'var(--cal-both)'})`);
   const ctx = useMemo(
     () => ({ users: users || [], me, other, userById, ownerColor, toast, go, reloadUsers, theme, setTheme, openSettings: () => setSettingsOpen(true), setMe: (id) => { setMeId(id); save('ld.user', id); } }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -96,6 +97,14 @@ export default function App() {
 
         <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
         {toastView}
+
+        <AnimatePresence>
+          {!users && (
+            <motion.div key="loading" className="app-loading" initial={{ opacity: 1 }} exit={{ opacity: 0 }}>
+              <Loader size={140} text="Einen Moment…" />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <AnimatePresence>
           {users && !me && (
