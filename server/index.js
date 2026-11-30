@@ -5,7 +5,7 @@ import { db, UPLOAD_DIR, newToken } from './db.js';
 import { parseIngredientLine, formatIngredient, normUnit, normName, categorize } from './parse.js';
 import { importRecipe } from './instagram.js';
 import { importIcsText, syncFeed, syncAllFeeds } from './ics.js';
-import { registerAppleSync } from './applesync.js';
+import { registerAppleSync, registerShoppingApple } from './applesync.js';
 
 // Im Dev-Modus läuft Vite auf PORT, die API immer auf API_PORT (8787)
 const PORT = Number(process.argv.includes('--dev') ? process.env.API_PORT || 8787 : process.env.PORT || 8787);
@@ -204,6 +204,7 @@ function addToShopping({ name, amount, unit }, source = 'manual') {
   return insert('shopping', { name, amount: norm.amount ?? null, unit: norm.unit, category: categorize(name), source });
 }
 
+registerShoppingApple(app, { wrap, broadcast });
 app.get('/api/shopping', wrap(() => db.prepare('SELECT * FROM shopping ORDER BY checked, category, name COLLATE NOCASE').all()));
 crud('shopping', 'shopping', ['name', 'amount', 'unit', 'category', 'checked', 'source'], { list: false, prepare: fromText });
 

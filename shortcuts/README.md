@@ -29,6 +29,10 @@ node scripts/make-shortcut.mjs "Name der Liste"    # → shortcuts/Name der List
 
 Dann wie oben signieren. Der Listenname muss genau so heißen wie in Erinnerungen.
 
+## Einkaufsliste
+
+Geht genauso: Einkauf → Button **Erinnerungen** → verbinden, Namen der Liste eintragen (Standard „Einkaufsliste“) → **Kurzbefehl erstellen**. Artikel stehen in Erinnerungen mit Menge („2 l Milch“). Eingetipptes wird in Menge und Name zerlegt. Erledigte Erinnerungen, die das Dashboard nie kannte, werden nicht übernommen. Nach „Einkauf fertig“ werden die gekauften Sachen auch in Erinnerungen gelöscht.
+
 ## Automatisch ausführen
 
 Automationen kann man nicht in eine `.shortcut`-Datei packen, sie werden einmal auf dem iPhone angelegt:

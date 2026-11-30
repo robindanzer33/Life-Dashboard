@@ -11,6 +11,7 @@
 // zwei Geräte bei einer geteilten iCloud-Liste nicht gegenseitig Einträge löschen.
 import { db } from './db.js';
 import { buildShortcut } from './shortcut.js';
+import { parseIngredientLine, normUnit, categorize } from './parse.js';
 
 const key = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
 const truthy = (v) => v === true || v === 1 || ['true', '1', 'ja', 'yes', 'wahr'].includes(String(v).toLowerCase().trim());
@@ -65,11 +66,11 @@ export function userByToken(token) {
   return db.prepare('SELECT * FROM users WHERE sync_token = ?').get(token) || null;
 }
 
-export function syncList(user, body) {
-  const appleName = String(body.list || '').trim();
-  if (!appleName) throw Object.assign(new Error('Feld "list" fehlt (Name der Liste in Erinnerungen)'), { status: 400 });
-  const now = new Date().toISOString();
+// ---- Ziele des Abgleichs -----------------------------------------------------------------
+// Ein Ziel kapselt, wo die Einträge im Dashboard liegen: eine To-do-Liste oder die Einkaufsliste.
+// Der eigentliche Abgleich (reconcile) ist für beide gleich.
 
+function todoTarget(user, appleName) {
   let list = db.prepare('SELECT * FROM lists WHERE lower(apple_list) = lower(?)').get(appleName)
     || db.prepare('SELECT * FROM lists WHERE apple_list IS NULL AND lower(name) = lower(?)').get(appleName);
   if (!list) {
@@ -78,22 +79,103 @@ export function syncList(user, body) {
       .run(appleName, 'apple', user.color || '#FF5C6C', String(user.id), appleName);
     list = db.prepare('SELECT * FROM lists WHERE id = ?').get(r.lastInsertRowid);
   }
-  if (list.sync_user && String(list.sync_user) !== String(user.id)) {
-    const other = db.prepare('SELECT name FROM users WHERE id = ?').get(list.sync_user);
-    throw Object.assign(new Error(`Die Liste „${list.name}“ wird schon über das iPhone von ${other?.name || 'jemand anderem'} synchronisiert.`), { status: 409 });
+  const ins = db.prepare('INSERT INTO todos (list_id, title, done, due, notes, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const upd = db.prepare('UPDATE todos SET done = ?, due = COALESCE(due, ?), updated_at = ? WHERE id = ?');
+  return {
+    name: list.name,
+    resetHint: 'im Dashboard bei der Liste „Zurücksetzen“ tippen',
+    meta: list,
+    topics: ['todos', 'lists'],
+    importDoneNew: true,
+    rows: () => db.prepare('SELECT * FROM todos WHERE list_id = ? ORDER BY id').all(list.id).map((t) => ({ row: t, title: t.title, done: !!t.done })),
+    insert: (a, now) => ins.run(list.id, a.title, a.done ? 1 : 0, a.due, a.notes, String(user.id), now),
+    update: (r, done, a, now) => { if (done !== (r.done ? 1 : 0) || (!r.due && a.due)) { upd.run(done, a.due, now, r.id); return true; } return false; },
+    remove: (r) => db.prepare('DELETE FROM todos WHERE id = ?').run(r.id),
+    addItem: (r) => ({ title: r.title, due: r.due, notes: r.notes }),
+    snap: () => new Map(db.prepare('SELECT key, done FROM apple_state WHERE list_id = ?').all(list.id).map((x) => [x.key, x.done])),
+    saveSnap: (next) => {
+      db.prepare('DELETE FROM apple_state WHERE list_id = ?').run(list.id);
+      const insSnap = db.prepare('INSERT INTO apple_state (list_id, key, done) VALUES (?, ?, ?)');
+      for (const [k, done] of next) insSnap.run(list.id, k, done);
+    },
+    saveMeta: (userId, now, result) => db.prepare('UPDATE lists SET sync_user = ?, last_sync = ?, last_result = ? WHERE id = ?').run(userId, now, result, list.id),
+  };
+}
+
+// Einkaufsliste: Titel in Erinnerungen = „2 l Milch“. Was in Erinnerungen getippt wird, wird in
+// Menge, Einheit und Name zerlegt. Der Titel, unter dem ein Artikel in Erinnerungen steht, wird in
+// shopping.apple_title gemerkt, damit spätere Mengenänderungen im Dashboard ihn nicht „umbenennen“.
+const fmtNum = (v) => (Number.isInteger(v) ? String(v) : String(+v.toFixed(v < 10 ? 2 : 1)).replace('.', ','));
+export function shopTitle(s) {
+  if (s.amount == null) return s.unit ? `${s.unit} ${s.name}` : s.name;
+  let v = Number(s.amount);
+  let unit = s.unit;
+  if (unit === 'g' && v >= 1000) { v /= 1000; unit = 'kg'; }
+  if (unit === 'ml' && v >= 1000) { v /= 1000; unit = 'l'; }
+  return [fmtNum(v), unit, s.name].filter(Boolean).join(' ');
+}
+export const shopConfig = () => db.prepare('SELECT * FROM apple_shopping WHERE id = 1').get();
+
+function shoppingTarget() {
+  const cfg = shopConfig();
+  const ins = db.prepare('INSERT INTO shopping (name, amount, unit, category, checked, source, apple_title) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const setChecked = db.prepare('UPDATE shopping SET checked = ? WHERE id = ?');
+  return {
+    name: 'Einkaufsliste',
+    resetHint: 'im Dashboard unter Einkauf → Apple Erinnerungen „Zurücksetzen“ tippen',
+    meta: cfg,
+    topics: ['shopping'],
+    importDoneNew: false, // alte, längst gekaufte Erinnerungen nicht als „im Wagen“ übernehmen
+    rows: () => db.prepare('SELECT * FROM shopping ORDER BY id').all().map((s) => ({ row: s, title: s.apple_title || shopTitle(s), done: !!s.checked })),
+    insert: (a) => {
+      const p = parseIngredientLine(a.title);
+      const n = normUnit(p.amount, p.unit);
+      ins.run(p.name, n.amount ?? null, n.unit ?? null, categorize(p.name), a.done ? 1 : 0, 'apple', a.title);
+    },
+    update: (r, done) => { if (done !== (r.checked ? 1 : 0)) { setChecked.run(done, r.id); return true; } return false; },
+    remove: (r) => db.prepare('DELETE FROM shopping WHERE id = ?').run(r.id),
+    addItem: (r) => {
+      const title = r.apple_title || shopTitle(r);
+      if (!r.apple_title) db.prepare('UPDATE shopping SET apple_title = ? WHERE id = ?').run(title, r.id);
+      return { title, due: null, notes: null };
+    },
+    snap: () => new Map(db.prepare('SELECT key, done FROM apple_shop_state').all().map((x) => [x.key, x.done])),
+    saveSnap: (next) => {
+      db.prepare('DELETE FROM apple_shop_state').run();
+      const insSnap = db.prepare('INSERT INTO apple_shop_state (key, done) VALUES (?, ?)');
+      for (const [k, done] of next) insSnap.run(k, done);
+    },
+    saveMeta: (userId, now, result) => db.prepare('UPDATE apple_shopping SET sync_user = ?, last_sync = ?, last_result = ? WHERE id = 1').run(userId, now, result),
+  };
+}
+
+export function targetFor(user, appleName) {
+  const cfg = shopConfig();
+  if (cfg?.apple_list && cfg.apple_list.toLowerCase() === appleName.toLowerCase()) return shoppingTarget();
+  return todoTarget(user, appleName);
+}
+
+export function syncList(user, body) {
+  const appleName = String(body.list || '').trim();
+  if (!appleName) throw Object.assign(new Error('Feld "list" fehlt (Name der Liste in Erinnerungen)'), { status: 400 });
+  const now = new Date().toISOString();
+  const t = targetFor(user, appleName);
+
+  if (t.meta.sync_user && String(t.meta.sync_user) !== String(user.id)) {
+    const other = db.prepare('SELECT name FROM users WHERE id = ?').get(t.meta.sync_user);
+    throw Object.assign(new Error(`„${t.name}“ wird schon über das iPhone von ${other?.name || 'jemand anderem'} synchronisiert.`), { status: 409 });
   }
 
   const apple = new Map();
   for (const it of parseItems(body.items)) if (!apple.has(key(it.title))) apple.set(key(it.title), it);
-  const snapCount = db.prepare('SELECT COUNT(*) AS n FROM apple_state WHERE list_id = ?').get(list.id).n;
-  if (!apple.size && snapCount) {
+  const snap = t.snap();
+  if (!apple.size && snap.size) {
     // Eine verbundene Liste ist praktisch nie komplett leer (erledigte bleiben stehen). Meist findet der
     // Kurzbefehl die Liste nicht. Dann lieber nichts tun, statt alles im Dashboard zu löschen.
-    throw Object.assign(new Error(`Der Kurzbefehl hat keine Erinnerungen aus „${appleName}“ geschickt. Im Kurzbefehl bei „Erinnerungen suchen“ und „Erinnerung hinzufügen“ die Liste prüfen. Ist die Liste wirklich leer: im Dashboard bei der Liste „Zurücksetzen“ tippen.`), { status: 422 });
+    throw Object.assign(new Error(`Der Kurzbefehl hat keine Erinnerungen aus „${appleName}“ geschickt. Im Kurzbefehl bei „Erinnerungen suchen“ und „Erinnerung hinzufügen“ die Liste prüfen. Ist die Liste wirklich leer: ${t.resetHint}.`), { status: 422 });
   }
   const dash = new Map();
-  for (const t of db.prepare('SELECT * FROM todos WHERE list_id = ? ORDER BY id').all(list.id)) if (!dash.has(key(t.title))) dash.set(key(t.title), t);
-  const snap = new Map(db.prepare('SELECT key, done FROM apple_state WHERE list_id = ?').all(list.id).map((r) => [r.key, r.done]));
+  for (const r of t.rows()) if (!dash.has(key(r.title))) dash.set(key(r.title), r);
 
   // done_at / open_at / remove_at: Positionsnummer → Titel. Der Kurzbefehl geht seine Liste noch
   // einmal durch und prüft pro Position nur „hat einen beliebigen Wert“ – kein Textvergleich,
@@ -101,10 +183,9 @@ export function syncList(user, body) {
   // Kurzbefehle erhalten.
   const out = { add: [], add_items: [], complete: [], uncomplete: [], remove: [], ops: {}, done_at: {}, open_at: {}, remove_at: {} };
   const stats = { created: 0, updated: 0, deleted: 0 };
+  // Snapshot = was Apple zuletzt gemeldet hat. Aktionen, die im Kurzbefehl scheitern, werden dadurch
+  // beim nächsten Abgleich wiederholt, statt im Dashboard rückgängig gemacht zu werden.
   const next = new Map();
-  const insTodo = db.prepare('INSERT INTO todos (list_id, title, done, due, notes, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  const updTodo = db.prepare('UPDATE todos SET done = ?, due = COALESCE(due, ?), updated_at = ? WHERE id = ?');
-  const delTodo = db.prepare('DELETE FROM todos WHERE id = ?');
 
   db.exec('BEGIN');
   try {
@@ -124,32 +205,52 @@ export function syncList(user, body) {
             (done ? out.done_at : out.open_at)[a.idx] = a.title;
           }
         }
-        if (done !== (d.done ? 1 : 0) || (!d.due && a.due)) { updTodo.run(done, a.due, now, d.id); stats.updated++; }
-        next.set(k, aDone); // Snapshot = was Apple gemeldet hat. Klappt das Abhaken in Apple nicht, wird es beim nächsten Mal wiederholt statt im Dashboard zurückgedreht.
+        if (t.update(d.row, done, a, now)) stats.updated++;
+        next.set(k, aDone);
       } else if (a) {
         if (s !== undefined) { // im Dashboard gelöscht → in Apple löschen (bleibt im Snapshot, bis Apple es nicht mehr meldet)
           out.remove.push(a.title); out.ops[a.idx] = 'remove'; out.remove_at[a.idx] = a.title; next.set(k, a.done ? 1 : 0);
+        } else if (!a.done || t.importDoneNew) {
+          t.insert(a, now); stats.created++; next.set(k, a.done ? 1 : 0);
         }
-        else { insTodo.run(list.id, a.title, a.done ? 1 : 0, a.due, a.notes, String(user.id), now); stats.created++; next.set(k, a.done ? 1 : 0); }
       } else if (d) {
-        if (s !== undefined) { delTodo.run(d.id); stats.deleted++; } // in Apple gelöscht
-        // Neu im Dashboard → in Apple anlegen. Erst in den Snapshot, wenn Apple den Eintrag zurückmeldet –
-        // scheitert das Anlegen, wird es beim nächsten Abgleich wiederholt statt im Dashboard gelöscht.
-        else if (!d.done) { out.add.push(d.title); out.add_items.push({ title: d.title, due: d.due, notes: d.notes }); }
-        // Erledigte Dashboard-Einträge, die Apple nie kannte, werden nicht nachgetragen
+        if (s !== undefined) { t.remove(d.row); stats.deleted++; } // in Apple gelöscht
+        // Neu im Dashboard → in Apple anlegen. Erst in den Snapshot, wenn Apple den Eintrag zurückmeldet.
+        // Erledigte Dashboard-Einträge, die Apple nie kannte, werden nicht nachgetragen.
+        else if (!d.done) { const item = t.addItem(d.row); out.add.push(item.title); out.add_items.push(item); }
       }
     }
-    db.prepare('DELETE FROM apple_state WHERE list_id = ?').run(list.id);
-    const insSnap = db.prepare('INSERT INTO apple_state (list_id, key, done) VALUES (?, ?, ?)');
-    for (const [k, done] of next) insSnap.run(list.id, k, done);
+    t.saveSnap(next);
     const result = { ...stats, add: out.add.length, complete: out.complete.length, uncomplete: out.uncomplete.length, remove: out.remove.length, seen: apple.size };
-    db.prepare('UPDATE lists SET sync_user = ?, last_sync = ?, last_result = ? WHERE id = ?').run(String(user.id), now, JSON.stringify(result), list.id);
+    t.saveMeta(String(user.id), now, JSON.stringify(result));
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
   }
-  return { list: list.name, apple_list: appleName, ...out, stats };
+  return { list: t.name, apple_list: appleName, ...out, stats, topics: t.topics };
+}
+
+// Muss VOR crud('shopping') registriert werden, sonst fängt /api/shopping/:id die Anfragen ab.
+export function registerShoppingApple(app, { wrap, broadcast }) {
+  // Verbindung der Einkaufsliste (nur im Dashboard, hinter dem App-Passwort)
+  app.get('/api/shopping/apple', wrap(() => shopConfig()));
+  app.patch('/api/shopping/apple', wrap((req) => {
+    const name = String(req.body?.apple_list || '').trim() || null;
+    if (name !== (shopConfig().apple_list || null)) {
+      db.prepare('UPDATE apple_shopping SET apple_list = ?, sync_user = NULL, last_sync = NULL, last_result = NULL WHERE id = 1').run(name);
+      db.prepare('DELETE FROM apple_shop_state').run();
+    }
+    broadcast('shopping', null);
+    return shopConfig();
+  }));
+  app.patch('/api/shopping/apple-reset', wrap(() => {
+    db.prepare('UPDATE apple_shopping SET sync_user = NULL, last_sync = NULL, last_result = NULL WHERE id = 1').run();
+    db.prepare('DELETE FROM apple_shop_state').run();
+    broadcast('shopping', null);
+    return shopConfig();
+  }));
+
 }
 
 export function registerAppleSync(app, { wrap, broadcast }) {
@@ -192,9 +293,8 @@ export function registerAppleSync(app, { wrap, broadcast }) {
 
   // Eigentlicher Abgleich: {list: "Name in Erinnerungen", items: [{title, done, due}]}
   app.post('/api/sync/apple', auth, run((req) => {
-    const result = syncList(req.syncUser, req.body || {});
-    broadcast('todos', null);
-    broadcast('lists', null);
+    const { topics, ...result } = syncList(req.syncUser, req.body || {});
+    for (const t of topics) broadcast(t, null);
     return result;
   }));
 }

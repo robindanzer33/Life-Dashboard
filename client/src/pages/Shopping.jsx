@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, PackageCheck, RefreshCw, ShoppingCart, Trash2, List as ListIco, Package, AlertTriangle, CookingPot, BookOpen, Check as CheckIcon, ShoppingBasket } from 'lucide-react';
+import { Plus, PackageCheck, RefreshCw, ShoppingCart, Trash2, List as ListIco, Package, AlertTriangle, CookingPot, BookOpen, Check as CheckIcon, ShoppingBasket, Apple, Unlink } from 'lucide-react';
 import { CatIcon, CAT_ORDER } from '../icons.jsx';
-import { useApp, PageHead, Sheet, Button, Field, Seg, Check, Empty, SwipeRow, DelBtn, IconBtn } from '../ui.jsx';
+import { useApp, PageHead, Sheet, Button, Field, Seg, Check, Empty, SwipeRow, DelBtn, IconBtn, Toggle } from '../ui.jsx';
 import { useData, api, ymd, today, addDays, haptic, burst, fmtAmount, load, save } from '../lib.js';
+import { ShortcutMaker, ago, syncSummary } from '../applesync.jsx';
 
 const groupBy = (items) => {
   const g = new Map();
@@ -48,6 +49,8 @@ function List() {
   const { toast } = useApp();
   const [items, setItems, reload] = useData('/shopping', ['shopping']);
   const [busy, setBusy] = useState(false);
+  const [apple, , reloadApple] = useData('/shopping/apple', ['shopping']);
+  const [appleOpen, setAppleOpen] = useState(false);
   const open = (items || []).filter((i) => !i.checked);
   const inCart = (items || []).filter((i) => i.checked);
 
@@ -97,8 +100,10 @@ function List() {
     <>
       <QuickAdd placeholder="z. B. 2 l Milch, Bananen…" onAdd={async (text) => { await api.post('/shopping', { text }); reload(); }} />
       <div className="row" style={{ justifyContent: 'flex-end', margin: '6px 0 4px' }}>
+        <Button variant="ghost" small icon={Apple} onClick={() => setAppleOpen(true)}>{apple?.apple_list ? `„${apple.apple_list}“` : 'Erinnerungen'}</Button>
         <Button variant="ghost" small icon={RefreshCw} onClick={regenerate} disabled={busy}>Aus Essensplan</Button>
       </div>
+      <AppleShopping open={appleOpen} cfg={apple} onClose={() => setAppleOpen(false)} onSaved={reloadApple} />
 
       {items && !items.length && <Empty icon={ShoppingBasket} title="Alles eingekauft!" text="Tippe oben etwas ein oder lass die Liste aus eurem Essensplan erstellen." />}
 
@@ -123,6 +128,45 @@ function List() {
         )}
       </AnimatePresence>
     </>
+  );
+}
+
+// Einkaufsliste ↔ eine Liste in Apple Erinnerungen (gleicher Kurzbefehl wie bei den To-dos)
+function AppleShopping({ open, cfg, onClose, onSaved }) {
+  const { toast, userById } = useApp();
+  const [on, setOn] = useState(false);
+  const [name, setName] = useState('');
+  useEffect(() => { if (open) { setOn(!!cfg?.apple_list); setName(cfg?.apple_list || ''); } }, [open]); // eslint-disable-line
+  const target = on ? (name.trim() || 'Einkaufsliste') : null;
+  const saved = !!cfg?.apple_list && cfg.apple_list === target;
+  const saveIt = async () => {
+    await api.patch('/shopping/apple', { apple_list: target });
+    haptic('success');
+    toast(target ? `Mit „${target}“ verbunden` : 'Verbindung getrennt', target ? Apple : Unlink);
+    onSaved();
+  };
+  const reset = async () => { await api.patch('/shopping/apple-reset', {}); toast('Verbindung zurückgesetzt', Unlink); onSaved(); };
+  return (
+    <Sheet open={open} onClose={onClose} title="Apple Erinnerungen">
+      <div className="stack">
+        <p className="muted tiny bold">
+          Die Einkaufsliste wird mit einer Liste in Erinnerungen abgeglichen, in beide Richtungen: hinzufügen, abhaken, löschen.
+          Artikel erscheinen dort mit Menge, z. B. „2 l Milch“. Was du in Erinnerungen eintippst, wird hier in Menge und Name zerlegt.
+          Nach „Einkauf fertig“ verschwinden die gekauften Sachen auch aus Erinnerungen.
+        </p>
+        <Toggle on={on} onChange={setOn}><Apple size={18} /> Mit Apple Erinnerungen verbinden</Toggle>
+        {on && <Field label="Name der Liste in Erinnerungen"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Einkaufsliste" /></Field>}
+        {(target || null) !== (cfg?.apple_list || null) && <Button onClick={saveIt}>Speichern</Button>}
+        {saved && (
+          <>
+            {cfg.sync_user
+              ? <div className="row"><p className="muted tiny bold grow">Wird über das iPhone von {userById(cfg.sync_user)?.name} abgeglichen, zuletzt {ago(cfg.last_sync)}.{cfg.last_result && <><br />{syncSummary(cfg.last_result)}</>}</p><Button variant="ghost" small icon={RefreshCw} onClick={reset}>Zurücksetzen</Button></div>
+              : <p className="muted tiny bold">Noch nicht abgeglichen. Die Liste wird von dem iPhone synchronisiert, das sich zuerst meldet.</p>}
+            <ShortcutMaker list={cfg} />
+          </>
+        )}
+      </div>
+    </Sheet>
   );
 }
 

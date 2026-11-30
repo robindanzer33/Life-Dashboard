@@ -104,7 +104,7 @@ function AppleSync({ me, copy }) {
             <li><span>Als Aktion <b>Kurzbefehl ausführen</b> → <code>… Sync</code>. Für mehrere Listen einfach mehrere „Kurzbefehl ausführen“ untereinander.</span></li>
             <li><span>Optional als Netz: eine zweite Automation <b>Tageszeit</b> (z. B. 7, 12, 18 Uhr) mit denselben Aktionen.</span></li>
           </ol>
-          <p className="muted tiny bold">Pro Liste ein Kurzbefehl. Automationen lassen sich nicht in den Kurzbefehl einbauen, iOS verlangt, dass man sie einmal selbst auf dem iPhone anlegt. Öffnen gleicht Dashboard-Änderungen nach Erinnerungen ab, Schließen deine Änderungen aus Erinnerungen ins Dashboard. Eine geteilte iCloud-Liste nur auf <b>einem</b> iPhone verbinden – das andere iPhone sieht die Änderungen über iCloud ohnehin. Die Aktionsnamen können je nach iOS-Version leicht abweichen.</p>
+          <p className="muted tiny bold">Pro Liste ein Kurzbefehl, die Einkaufsliste verbindest du unter Einkauf → Erinnerungen. Automationen lassen sich nicht in den Kurzbefehl einbauen, iOS verlangt, dass man sie einmal selbst auf dem iPhone anlegt. Öffnen gleicht Dashboard-Änderungen nach Erinnerungen ab, Schließen deine Änderungen aus Erinnerungen ins Dashboard. Eine geteilte iCloud-Liste nur auf <b>einem</b> iPhone verbinden – das andere iPhone sieht die Änderungen über iCloud ohnehin. Die Aktionsnamen können je nach iOS-Version leicht abweichen.</p>
         </div>
       )}
     </div>

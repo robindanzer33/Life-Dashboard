@@ -149,6 +149,11 @@ addColumn('users', 'sync_token', 'TEXT');
 addColumn('lists', 'sync_user', 'TEXT');
 addColumn('lists', 'last_sync', 'TEXT');
 addColumn('lists', 'last_result', 'TEXT');
+addColumn('shopping', 'apple_title', 'TEXT');
+// Einkaufsliste ↔ Apple Erinnerungen: eine Zeile Einstellungen + Snapshot des letzten Abgleichs
+db.exec(`CREATE TABLE IF NOT EXISTS apple_shopping (id INTEGER PRIMARY KEY CHECK (id = 1), apple_list TEXT, sync_user TEXT, last_sync TEXT, last_result TEXT);
+INSERT OR IGNORE INTO apple_shopping (id) VALUES (1);
+CREATE TABLE IF NOT EXISTS apple_shop_state (key TEXT PRIMARY KEY, done INTEGER DEFAULT 0);`);
 addColumn('todos', 'created_by', 'TEXT');
 db.exec(`CREATE TABLE IF NOT EXISTS apple_state (
   list_id INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
