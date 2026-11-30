@@ -4,6 +4,10 @@ Pro Erinnerungen-Liste ein Kurzbefehl. Er schickt die Liste ans Dashboard und se
 
 Apple importiert nur signierte Kurzbefehle. Signieren geht nur auf einem Mac (macOS 12 oder neuer, mit iCloud angemeldet).
 
+## Am einfachsten: aus dem Dashboard
+
+Liste bearbeiten → *Mit Apple Erinnerungen verbinden* → **Kurzbefehl erstellen** → *Befehl für den Mac kopieren*. Der Befehl lädt den Kurzbefehl von `/api/sync/apple/shortcut` (Listenname, Adresse und Sync-Schlüssel sind schon eingetragen, nichts wird beim Import abgefragt), signiert ihn und zeigt die Datei `<Liste> Sync.shortcut` im Finder.
+
 ## Auf dem Mac signieren
 
 Im Terminal (Beispiel für „To-Do Robin“):
@@ -37,4 +41,5 @@ Dann wie oben signieren. Der Listenname muss genau so heißen wie in Erinnerunge
 2. Pro Erinnerung eine Zeile: Titel, erledigt, fällig (Tab-getrennt).
 3. POST an `/api/sync/apple`.
 4. `add`: neue Erinnerungen anlegen.
-5. `ops`: Position → `complete` / `uncomplete` / `remove`. Der Kurzbefehl geht die Liste aus Schritt 1 noch einmal durch und erledigt das Nötige.
+5. `done_at` / `open_at` / `remove_at`: je ein Wörterbuch Position → Titel. Der Kurzbefehl geht die Liste aus Schritt 1 noch einmal durch, holt pro Erinnerung den Wert für ihre Position (Wiederholungsindex) und prüft mit **„hat einen beliebigen Wert“**, ob sie abgehakt, wieder geöffnet oder gelöscht werden muss.
+   (`ops` mit Textwerten gibt es weiterhin für ältere Kurzbefehle.)

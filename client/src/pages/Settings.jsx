@@ -98,12 +98,8 @@ function AppleSync({ me, copy }) {
         <div className="stack">
           <ol className="guide">
             <li><span>In der Liste im Dashboard <b>„Mit Apple Erinnerungen verbinden“</b> einschalten und den Namen der Liste in Erinnerungen eintragen.</span></li>
-            <li><span>Kurzbefehle-App → neuer Kurzbefehl → <b>Erinnerungen suchen</b>, Filter: <i>Liste ist</i> deine Liste. Keinen Filter auf „Erledigt“ setzen.</span></li>
-            <li><span><b>Wiederholen mit jedem Objekt</b>, darin ein <b>Wörterbuch</b>: <code>title</code> = Titel, <code>done</code> = Ist erledigt (Boolesch), <code>due</code> = Fälligkeitsdatum.</span></li>
-            <li><span>Nach der Schleife <b>Inhalte von URL abrufen</b>: die Adresse oben, Methode <code>POST</code>, Header <code>Authorization</code> = <code>Bearer &lt;dein Schlüssel&gt;</code>, Anfragetext JSON mit <code>list</code> (Text, Name der Liste) und <code>items</code> (Array = Wiederholungsergebnisse).</span></li>
-            <li><span><b>Wörterbuchwert abrufen</b> <code>add</code> → Wiederholen → <b>Erinnerung hinzufügen</b> (Wiederholungsobjekt, in deiner Liste).</span></li>
-            <li><span>Wert <code>complete</code> → Wiederholen → Erinnerungen suchen (Titel ist Wiederholungsobjekt) → <b>Erinnerung bearbeiten</b>: Erledigt an. Genauso <code>uncomplete</code> mit Erledigt aus.</span></li>
-            <li><span>Wert <code>remove</code> → Wiederholen → Erinnerungen suchen (Titel ist Wiederholungsobjekt) → <b>Erinnerungen entfernen</b>.</span></li>
+            <li><span>Dort auf <b>„Kurzbefehl erstellen“</b> tippen und den Befehl auf einem Mac im Terminal ausführen. Er lädt den fertigen Kurzbefehl (Listenname, Adresse und dein Schlüssel sind schon drin) und signiert ihn.</span></li>
+            <li><span>Die Datei <code>… Sync.shortcut</code> per AirDrop aufs iPhone schicken und „Kurzbefehl hinzufügen“ tippen.</span></li>
             <li><span>Automation anlegen: <b>App → Erinnerungen → Wird geschlossen</b>, „Sofort ausführen“. Zusätzlich z. B. <b>Tageszeit</b> 7, 12 und 18 Uhr.</span></li>
           </ol>
           <p className="muted tiny bold">Pro Liste ein Kurzbefehl (einfach duplizieren und die Liste ändern). Eine geteilte iCloud-Liste nur auf <b>einem</b> iPhone verbinden – das andere iPhone sieht die Änderungen über iCloud ohnehin. Die Aktionsnamen können je nach iOS-Version leicht abweichen.</p>

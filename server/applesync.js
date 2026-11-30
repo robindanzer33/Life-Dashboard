@@ -10,6 +10,7 @@
 // Jede Liste wird von genau einem iPhone synchronisiert (lists.sync_user), damit sich
 // zwei Geräte bei einer geteilten iCloud-Liste nicht gegenseitig Einträge löschen.
 import { db } from './db.js';
+import { buildShortcut } from './shortcut.js';
 
 const key = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
 const truthy = (v) => v === true || v === 1 || ['true', '1', 'ja', 'yes', 'wahr'].includes(String(v).toLowerCase().trim());
@@ -88,9 +89,11 @@ export function syncList(user, body) {
   for (const t of db.prepare('SELECT * FROM todos WHERE list_id = ? ORDER BY id').all(list.id)) if (!dash.has(key(t.title))) dash.set(key(t.title), t);
   const snap = new Map(db.prepare('SELECT key, done FROM apple_state WHERE list_id = ?').all(list.id).map((r) => [r.key, r.done]));
 
-  // ops: Positionsnummer → "complete" | "uncomplete" | "remove". Damit muss der Kurzbefehl
-  // keine Erinnerungen per Titel suchen, sondern geht seine Liste einfach noch einmal durch.
-  const out = { add: [], add_items: [], complete: [], uncomplete: [], remove: [], ops: {} };
+  // done_at / open_at / remove_at: Positionsnummer → Titel. Der Kurzbefehl geht seine Liste noch
+  // einmal durch und prüft pro Position nur „hat einen beliebigen Wert“ – kein Textvergleich,
+  // keine Suche per Titel. ops (Position → "complete" | "uncomplete" | "remove") bleibt für ältere
+  // Kurzbefehle erhalten.
+  const out = { add: [], add_items: [], complete: [], uncomplete: [], remove: [], ops: {}, done_at: {}, open_at: {}, remove_at: {} };
   const stats = { created: 0, updated: 0, deleted: 0 };
   const next = new Map();
   const insTodo = db.prepare('INSERT INTO todos (list_id, title, done, due, notes, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
@@ -109,12 +112,16 @@ export function syncList(user, body) {
         if (aDone !== done) {
           const appleChanged = s === undefined ? aDone === 1 : aDone !== s; // ohne Vorgeschichte gewinnt "erledigt"
           if (appleChanged) done = aDone;
-          else { (done ? out.complete : out.uncomplete).push(a.title); out.ops[a.idx] = done ? 'complete' : 'uncomplete'; }
+          else {
+            (done ? out.complete : out.uncomplete).push(a.title);
+            out.ops[a.idx] = done ? 'complete' : 'uncomplete';
+            (done ? out.done_at : out.open_at)[a.idx] = a.title;
+          }
         }
         if (done !== (d.done ? 1 : 0) || (!d.due && a.due)) { updTodo.run(done, a.due, now, d.id); stats.updated++; }
         next.set(k, done);
       } else if (a) {
-        if (s !== undefined) { out.remove.push(a.title); out.ops[a.idx] = 'remove'; } // im Dashboard gelöscht
+        if (s !== undefined) { out.remove.push(a.title); out.ops[a.idx] = 'remove'; out.remove_at[a.idx] = a.title; } // im Dashboard gelöscht
         else { insTodo.run(list.id, a.title, a.done ? 1 : 0, a.due, a.notes, String(user.id), now); stats.created++; next.set(k, a.done ? 1 : 0); }
       } else if (d) {
         if (s !== undefined) { delTodo.run(d.id); stats.deleted++; } // in Apple gelöscht
@@ -155,6 +162,22 @@ export function registerAppleSync(app, { wrap, broadcast }) {
     user: req.syncUser.name,
     lists: db.prepare('SELECT name, apple_list, shared FROM lists WHERE sync_user = ? OR (owner = ? AND apple_list IS NOT NULL)').all(String(req.syncUser.id), String(req.syncUser.id)),
   })));
+
+  // Fertiger Kurzbefehl für eine Liste, Adresse und Schlüssel schon eingetragen (unsigniert).
+  // GET /api/sync/apple/shortcut?list=<Name in Erinnerungen>&token=<Sync-Schlüssel>
+  app.get('/api/sync/apple/shortcut', auth, run((req, res) => {
+    const list = String(req.query.list || '').trim();
+    if (!list) throw Object.assign(new Error('Parameter "list" fehlt'), { status: 400 });
+    const proto = (req.get('x-forwarded-proto') || req.protocol).split(',')[0].trim();
+    const host = req.get('x-forwarded-host') || req.get('host');
+    const token = (req.get('authorization') || '').replace(/^Bearer\s+/i, '') || req.query.token;
+    const { xml } = buildShortcut({ list, url: `${proto}://${host}/api/sync/apple`, token });
+    const file = `${list.replace(/[\\/:*?"<>|]/g, '-')}.shortcut`;
+    res.set('Content-Type', 'application/octet-stream');
+    res.set('Content-Disposition', `attachment; filename="shortcut.shortcut"; filename*=UTF-8''${encodeURIComponent(file)}`);
+    res.set('Cache-Control', 'no-store');
+    res.send(xml);
+  }));
 
   // Eigentlicher Abgleich: {list: "Name in Erinnerungen", items: [{title, done, due}]}
   app.post('/api/sync/apple', auth, run((req) => {

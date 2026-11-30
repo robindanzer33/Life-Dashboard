@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Plus, Settings2, Trash2, ChevronDown, Users, CalendarDays, StickyNote, Apple, Sparkles, Brush, ListPlus, HandHelping, Gift, RefreshCw, Unlink, Info,
+  Download, Copy, ClipboardCheck, AlertTriangle, Wand2,
 } from 'lucide-react';
 import { ListIcon } from '../icons.jsx';
 import { useApp, Sheet, Button, Field, Check, Empty, SwipeRow, DelBtn, IconBtn, Toggle, Avatar, IconPicker, ColorPicker, PageHead } from '../ui.jsx';
@@ -192,6 +193,39 @@ export default function Todos() {
   );
 }
 
+// Fertiger Kurzbefehl für genau diese Liste: Listenname, Adresse und Sync-Schlüssel sind eingetragen.
+// Apple importiert nur signierte Kurzbefehle und signieren geht nur auf einem Mac – deshalb gibt es
+// einen Terminal-Befehl, der laden + signieren in einem Schritt erledigt.
+const shq = (v) => `'${String(v).replace(/'/g, "'\\''")}'`;
+function ShortcutMaker({ list }) {
+  const { me, toast, userById } = useApp();
+  const [token, setToken] = useState(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { if (open && me && !token) api.get(`/users/${me.id}/sync`).then((r) => setToken(r.sync_token)).catch(() => toast('Sync-Schlüssel nicht gefunden', AlertTriangle)); }, [open, me?.id]); // eslint-disable-line
+  const name = list.apple_list;
+  const url = token && `${location.origin}/api/sync/apple/shortcut?list=${encodeURIComponent(name)}&token=${encodeURIComponent(token)}`;
+  const file = name.replace(/[\\/:*?"<>|]/g, '-');
+  const cmd = url && `cd ~/Downloads && curl -fsSL ${shq(url)} -o ${shq(`${file}.shortcut`)} && shortcuts sign --mode anyone --input ${shq(`${file}.shortcut`)} --output ${shq(`${file} Sync.shortcut`)} && rm ${shq(`${file}.shortcut`)} && open -R ${shq(`${file} Sync.shortcut`)}`;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(cmd); haptic('success'); toast('Befehl kopiert', ClipboardCheck); } catch { toast('Kopieren nicht möglich', AlertTriangle); }
+  };
+  const otherSyncs = list.sync_user && String(list.sync_user) !== String(me?.id);
+  if (!open) return <Button variant="soft" small icon={Wand2} onClick={() => setOpen(true)}>Kurzbefehl erstellen</Button>;
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <p className="muted tiny bold">
+        Kurzbefehl für „{name}“ mit Adresse und Sync-Schlüssel von {me?.name}. Apple nimmt nur signierte Kurzbefehle an, signieren geht nur auf dem Mac:
+        Befehl kopieren, im Terminal einfügen, die Datei „{file} Sync.shortcut“ per AirDrop aufs iPhone schicken und hinzufügen.
+      </p>
+      {otherSyncs && <p className="tiny bold" style={{ color: 'var(--red)' }}>Diese Liste gleicht gerade das iPhone von {userById(list.sync_user)?.name} ab. Mit deinem Schlüssel wird der Abgleich abgelehnt, bis du oben „Zurücksetzen“ tippst.</p>}
+      <div className="row wrap">
+        <Button small icon={Copy} onClick={copy} disabled={!cmd}>Befehl für den Mac kopieren</Button>
+        {url && <a className="btn ghost small" style={{ textDecoration: 'none' }} href={url} download={`${file}.shortcut`}><Download size={16} strokeWidth={2.7} /> Unsigniert laden</a>}
+      </div>
+    </div>
+  );
+}
+
 function ListSheet({ list, onClose, onSaved, onDeleted }) {
   const { me, toast, users, userById, openSettings } = useApp();
   const [f, setF] = useState(() => list && {
@@ -244,7 +278,10 @@ function ListSheet({ list, onClose, onSaved, onDeleted }) {
               {list.sync_user
                 ? <div className="row"><p className="muted tiny bold grow">Wird über das iPhone von {userById(list.sync_user)?.name} abgeglichen, zuletzt {ago(list.last_sync)}.</p><Button variant="ghost" small icon={RefreshCw} onClick={resetSync}>Zurücksetzen</Button></div>
                 : <p className="muted tiny bold">Noch nicht abgeglichen. Die Liste wird von dem iPhone synchronisiert, das sich zuerst meldet.</p>}
-              <button className="badge" style={{ border: 0, cursor: 'pointer', justifySelf: 'start' }} onClick={() => { onClose(); openSettings(); }}><Info size={12} /> So richtest du den Kurzbefehl ein</button>
+              {list.id && list.apple_list && list.apple_list === appleName
+                ? <ShortcutMaker list={list} />
+                : <p className="muted tiny bold">Speichern, dann kannst du hier den fertigen Kurzbefehl für diese Liste erstellen.</p>}
+              <button className="badge" style={{ border: 0, cursor: 'pointer', justifySelf: 'start' }} onClick={() => { onClose(); openSettings(); }}><Info size={12} /> Sync-Schlüssel und Anleitung</button>
             </>
           )}
         </div>
