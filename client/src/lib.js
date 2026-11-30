@@ -6,7 +6,7 @@ export const CLIENT_ID = Math.random().toString(36).slice(2);
 async function req(method, url, body) {
   const r = await fetch(`/api${url}`, {
     method,
-    headers: { 'Content-Type': 'application/json', 'X-Client': CLIENT_ID },
+    headers: { 'Content-Type': 'application/json', 'X-Client': CLIENT_ID, 'X-User': String(load('ld.user', '') ?? '') },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!r.ok) {

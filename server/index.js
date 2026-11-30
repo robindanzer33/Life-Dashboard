@@ -6,6 +6,7 @@ import { parseIngredientLine, formatIngredient, normUnit, normName, categorize }
 import { importRecipe } from './instagram.js';
 import { importIcsText, syncFeed, syncAllFeeds } from './ics.js';
 import { registerAppleSync, registerShoppingApple } from './applesync.js';
+import { registerDates } from './dates.js';
 
 // Im Dev-Modus läuft Vite auf PORT, die API immer auf API_PORT (8787)
 const PORT = Number(process.argv.includes('--dev') ? process.env.API_PORT || 8787 : process.env.PORT || 8787);
@@ -282,6 +283,7 @@ crud('todos', 'todos', ['list_id', 'title', 'done', 'due', 'notes', 'assignee', 
 });
 
 registerAppleSync(app, { wrap, broadcast });
+registerDates(app, { wrap, broadcast });
 
 // ---------- Freunde ----------
 app.get('/api/friends', wrap(() => db.prepare(`

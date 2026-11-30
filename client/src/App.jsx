@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { CalendarDays, ChefHat, ShoppingBasket, ListChecks, Heart } from 'lucide-react';
+import { CalendarDays, ChefHat, ShoppingBasket, ListChecks, Heart, Users } from 'lucide-react';
 import { AppCtx, Avatar, useToasts } from './ui.jsx';
 import { useData, load, save, haptic } from './lib.js';
 import Mascot from './Mascot.jsx';
@@ -9,6 +9,7 @@ import Food from './pages/Food.jsx';
 import Shopping from './pages/Shopping.jsx';
 import Todos from './pages/Todos.jsx';
 import Friends from './pages/Friends.jsx';
+import Relationship from './pages/Relationship.jsx';
 import Settings from './pages/Settings.jsx';
 
 export const PAGES = [
@@ -16,7 +17,8 @@ export const PAGES = [
   { id: 'food', label: 'Essen', icon: ChefHat, color: 'green', C: Food },
   { id: 'shopping', label: 'Einkauf', icon: ShoppingBasket, color: 'yellow', C: Shopping },
   { id: 'todos', label: 'To-Dos', icon: ListChecks, color: 'purple', C: Todos },
-  { id: 'friends', label: 'Freunde', icon: Heart, color: 'pink', C: Friends },
+  { id: 'us', label: 'Beziehung', icon: Heart, color: 'red', C: Relationship },
+  { id: 'friends', label: 'Freunde', icon: Users, color: 'pink', C: Friends },
 ];
 
 const fromHash = () => {
