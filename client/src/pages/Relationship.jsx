@@ -7,6 +7,7 @@ import { useApp, Sheet, Button, Field, Toggle, Empty, Fab, Avatar, PageHead, sta
 import { useData, api, haptic, burst, ymd, today, addDays, startOfWeek, fmt, relDay } from '../lib.js';
 import { pickIdeas, DATE_CATEGORIES } from '../dateIdeas.js';
 import Mascot, { Loader } from '../Mascot.jsx';
+import { CallCard } from '../call.jsx';
 
 // Nächster sinnvoller Date-Tag: Freitag dieser Woche, sonst heute
 const defaultDay = () => {
@@ -36,6 +37,8 @@ export default function Relationship() {
   return (
     <div className="c-red">
       <PageHead sub="Beziehung" title="Ihr zwei" actions={<Mascot who="both" size={44} mood={thisWeek.length ? 'happy' : 'calm'} />} />
+
+      <CallCard />
 
       {/* Wochen-Reminder: nur solange für diese Woche noch nichts geplant ist */}
       {dates && !thisWeek.length && (

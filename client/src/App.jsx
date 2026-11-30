@@ -11,6 +11,7 @@ import Todos from './pages/Todos.jsx';
 import Friends from './pages/Friends.jsx';
 import Relationship from './pages/Relationship.jsx';
 import Settings from './pages/Settings.jsx';
+import { CallProvider } from './call.jsx';
 
 export const PAGES = [
   { id: 'calendar', label: 'Kalender', icon: CalendarDays, color: 'blue', C: Calendar },
@@ -68,6 +69,7 @@ export default function App() {
 
   return (
     <AppCtx.Provider value={ctx}>
+      <CallProvider me={me} other={other} toast={toast}>
       <div className={`app c-${current.color}`}>
         <nav className="nav" aria-label="Hauptnavigation">
           <div className="nav-brand"><Mascot size={38} /> Zuhause</div>
@@ -129,6 +131,7 @@ export default function App() {
           )}
         </AnimatePresence>
       </div>
+      </CallProvider>
     </AppCtx.Provider>
   );
 }

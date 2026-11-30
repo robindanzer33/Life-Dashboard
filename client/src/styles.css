@@ -460,3 +460,63 @@ textarea.input { min-height: 110px; resize: vertical; line-height: 1.5; }
 /* Terminal-Einzeiler beim Kurzbefehl (Schlüssel ist in der Anzeige ausgeblendet) */
 .cmd-box { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; line-height: 1.45; background: var(--surface-2); padding: 8px 10px; border-radius: 10px; overflow-wrap: anywhere; cursor: copy; user-select: all; }
 .muted code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; background: var(--surface-2); padding: 1px 4px; border-radius: 5px; overflow-wrap: anywhere; }
+
+/* ---------- Anruf ---------- */
+.call-screen {
+  position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column; gap: 14px;
+  padding: calc(14px + env(safe-area-inset-top)) 16px calc(22px + env(safe-area-inset-bottom));
+  background: radial-gradient(120% 80% at 50% 0%, #3A2850 0%, #1A1426 60%, #120E1B 100%); color: #F5F0FF;
+}
+.call-top { display: flex; align-items: center; gap: 10px; }
+.call-title { font-weight: 900; font-size: 17px; }
+.call-status { font-weight: 800; font-size: 13px; opacity: .7; font-variant-numeric: tabular-nums; }
+.call-icon { width: 42px; height: 42px; border-radius: 14px; border: 0; display: grid; place-items: center; background: rgba(255,255,255,.1); color: inherit; cursor: pointer; }
+.call-stage { position: relative; flex: 1 1 0; min-height: 0; display: grid; place-items: center; overflow: hidden; border-radius: 26px; }
+.call-remote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+.call-self { position: absolute; right: 8px; bottom: 8px; width: 28%; max-width: 150px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 16px; border: 2px solid rgba(255,255,255,.4); background: #000; }
+.call-avatar { position: relative; border-radius: 50%; padding: 10px; }
+.call-avatar.live::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 3px solid rgba(255,140,160,.6); animation: call-pulse 2.4s ease-out infinite; }
+.call-muted { position: absolute; right: 8px; bottom: 8px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #FF5C6C; color: #fff; }
+@keyframes call-pulse { from { transform: scale(1); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
+.call-wait { opacity: .9; }
+.call-timer { display: grid; justify-items: center; }
+.call-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; align-items: center; }
+.call-chip-label { display: inline-flex; gap: 5px; align-items: center; font-weight: 800; font-size: 13px; opacity: .75; margin-right: 2px; }
+.call-chip { display: inline-flex; gap: 5px; align-items: center; border: 0; border-radius: 99px; padding: 7px 12px; font: inherit; font-weight: 800; font-size: 13px; background: rgba(255,255,255,.12); color: inherit; cursor: pointer; font-variant-numeric: tabular-nums; }
+.call-chip.on { background: rgba(160,180,255,.22); }
+.call-controls { display: flex; justify-content: center; gap: 22px; }
+.call-btn { width: 66px; height: 66px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(255,255,255,.16); color: #fff; cursor: pointer; }
+.call-btn.off { background: rgba(255,255,255,.9); color: #1A1426; }
+.call-btn.hang { background: #FF4D5E; }
+.call-btn:disabled { opacity: .4; }
+.call-dim { position: fixed; inset: 0; z-index: 2; border: 0; background: #000; color: rgba(255,255,255,.22); font: inherit; font-weight: 800; font-size: 13px; display: grid; align-items: end; justify-items: center; padding-bottom: calc(40px + env(safe-area-inset-bottom)); cursor: pointer; }
+.call-bar {
+  position: fixed; z-index: 110; left: 50%; transform: translateX(-50%); top: calc(8px + env(safe-area-inset-top));
+  width: min(440px, calc(100% - 24px)); display: flex; align-items: center; gap: 8px; padding: 7px 7px 7px 14px;
+  border-radius: 99px; background: #2B2240; color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.25);
+}
+.call-bar-text { border: 0; background: none; color: inherit; font: inherit; font-weight: 800; font-size: 14px; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.call-bar-btn { width: 36px; height: 36px; border-radius: 50%; border: 0; display: grid; place-items: center; background: #3DDC84; color: #0F2A1B; cursor: pointer; }
+.call-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #3DDC84; box-shadow: 0 0 0 3px rgba(61,220,132,.25); flex: 0 0 auto; }
+
+/* ---------- Gute Nacht ---------- */
+.goodnight {
+  position: fixed; inset: 0; z-index: 130; overflow: hidden; display: grid; place-items: center; text-align: center; color: #E6ECFF;
+  background: linear-gradient(180deg, #0A1233 0%, #13205A 55%, #1C2C6E 100%);
+  padding: calc(20px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));
+}
+.gn-sky { position: absolute; inset: 0; pointer-events: none; }
+.gn-star { position: absolute; border-radius: 50%; background: #fff; opacity: .7; animation: gn-twinkle 4s ease-in-out infinite; }
+.gn-moon { position: absolute; top: calc(48px + env(safe-area-inset-top)); right: 14%; width: 54px; height: 54px; border-radius: 50%; box-shadow: -12px 8px 0 0 #FFF1C2; transform: rotate(-12deg); }
+@keyframes gn-twinkle { 0%, 100% { opacity: .25; } 50% { opacity: .9; } }
+.gn-body { position: relative; display: grid; justify-items: center; gap: 10px; max-width: 420px; width: 100%; }
+.gn-body h1 { font-size: 34px; font-weight: 900; margin-top: 6px; color: #fff; }
+.gn-body p { font-weight: 700; opacity: .75; }
+.gn-close { margin-top: 18px; border: 0; border-radius: 18px; padding: 14px 34px; font: inherit; font-weight: 900; font-size: 16px; background: rgba(255,255,255,.14); color: #fff; cursor: pointer; }
+.sleeping-pair .breathe { transform-origin: 110px 118px; animation: gn-breathe 4.2s ease-in-out infinite; }
+.sleeping-pair .zzz text { animation: gn-zzz 3.6s ease-in-out infinite; }
+.sleeping-pair .zzz text:nth-child(2) { animation-delay: .6s; }
+.sleeping-pair .zzz text:nth-child(3) { animation-delay: 1.2s; }
+@keyframes gn-breathe { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.025); } }
+@keyframes gn-zzz { 0%, 100% { opacity: .2; transform: translateY(2px); } 50% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .gn-star, .sleeping-pair .breathe, .sleeping-pair .zzz text, .call-avatar.live::before { animation: none; } }

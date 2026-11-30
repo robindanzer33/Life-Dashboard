@@ -8,6 +8,7 @@ import { importRecipe } from './instagram.js';
 import { importIcsText, syncFeed, syncAllFeeds } from './ics.js';
 import { registerAppleSync, registerShoppingApple } from './applesync.js';
 import { registerDates } from './dates.js';
+import { registerCall } from './call.js';
 import { normalizeListId } from './shortcut.js';
 
 // Im Dev-Modus läuft Vite auf PORT, die API immer auf API_PORT (8787)
@@ -53,7 +54,8 @@ function broadcast(topic, client) {
   for (const c of clients) c.write(msg);
 }
 app.use('/api', (req, res, next) => {
-  if (req.method !== 'GET') {
+  // /api/call hat eigene Ereignisse pro Gerät (server/call.js)
+  if (req.method !== 'GET' && !req.path.startsWith('/call/')) {
     res.on('finish', () => {
       if (res.statusCode < 400) broadcast(req.path.split('/')[1], req.get('x-client') || null);
     });
@@ -287,6 +289,7 @@ crud('todos', 'todos', ['list_id', 'title', 'done', 'due', 'notes', 'assignee', 
 
 registerAppleSync(app, { wrap, broadcast });
 registerDates(app, { wrap, broadcast });
+registerCall(app, { wrap });
 
 // ---------- Freunde ----------
 // Fotos (z. B. für Erinnerungen): Rohdaten als Body, das Gerät verkleinert vorher auf ~1600 px
